@@ -479,7 +479,7 @@ export default function SocialScreen() {
 
     if (!profile) {
       await supabase.from('profiles').upsert(
-        { user_id: user.id, full_name: nameToUse, role: 'Consumer' },
+        { user_id: user.id, full_name: nameToUse },
         { onConflict: 'user_id', ignoreDuplicates: false }
       );
       setCurrentUserName(nameToUse);
