@@ -24,8 +24,18 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ThemeProvider, useTheme, polished } from './contexts/ThemeContext';
 import { CreatePostModalProvider } from './contexts/CreatePostModalContext';
 import { StoryCreatorProvider } from './contexts/StoryCreatorContext';
+import { useAuthKey } from './lib/authUser';
 
 const Tab = createBottomTabNavigator();
+
+// Events and Social read the signed-in user once when they mount, and tabs
+// stay mounted; keying them by account remounts them on sign-in or sign-out.
+function EventsTab() {
+  return <EventsScreen key={useAuthKey()} />;
+}
+function SocialTab() {
+  return <SocialScreen key={useAuthKey()} />;
+}
 
 function AppNavigator() {
   const { colors } = useTheme();
@@ -162,7 +172,7 @@ function AppNavigator() {
         />
         <Tab.Screen
           name="Events"
-          component={EventsScreen}
+          component={EventsTab}
           options={{
             tabBarIcon: ({ color, size }) => <Ionicons name="calendar" size={size} color={color} />,
             tabBarLabel: 'Events',
@@ -170,7 +180,7 @@ function AppNavigator() {
         />
         <Tab.Screen
           name="Social"
-          component={SocialScreen}
+          component={SocialTab}
           options={{
             tabBarIcon: ({ color, size }) => <Ionicons name="chatbubble" size={size} color={color} />,
             tabBarLabel: 'Social',

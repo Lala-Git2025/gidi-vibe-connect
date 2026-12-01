@@ -5,6 +5,7 @@ import { useEvent, useCreateEvent, useUpdateEvent, useUploadEventImage } from '.
 import { useVenues } from '../hooks/useVenues';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { isoToLagosInput, lagosInputToISO } from '../lib/lagosTime';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 
 interface EventFormData {
@@ -77,8 +78,8 @@ export default function EventForm() {
         description: existingEvent.description || '',
         venue_name: existingEvent.venue_name || '',
         location: existingEvent.location || '',
-        start_date: existingEvent.start_date?.split('T')[0] || '',
-        end_date: existingEvent.end_date?.split('T')[0] || '',
+        start_date: isoToLagosInput(existingEvent.start_date),
+        end_date: isoToLagosInput(existingEvent.end_date),
         category: existingEvent.category || '',
         price_info: existingEvent.price_info || '',
         registration_url: existingEvent.registration_url || '',
@@ -162,16 +163,15 @@ export default function EventForm() {
     if (!formData.description.trim()) newErrors.description = 'Description is required';
     if (!formData.venue_name.trim()) newErrors.venue_name = 'Venue is required';
     if (!formData.location.trim()) newErrors.location = 'Location is required';
-    if (!formData.start_date) newErrors.start_date = 'Start date is required';
-    if (!formData.end_date) newErrors.end_date = 'End date is required';
+    if (!formData.start_date) newErrors.start_date = 'Start date and time are required';
+    if (!formData.end_date) newErrors.end_date = 'End date and time are required';
     if (!formData.category) newErrors.category = 'Category is required';
 
     // Date validation
     if (formData.start_date && formData.end_date) {
-      const start = new Date(formData.start_date);
-      const end = new Date(formData.end_date);
-      if (end < start) {
-        newErrors.end_date = 'End date must be after start date';
+      // Same-zone "YYYY-MM-DDTHH:mm" strings compare correctly as text.
+      if (formData.end_date <= formData.start_date) {
+        newErrors.end_date = 'The event must end after it starts';
       }
     }
 
@@ -202,8 +202,8 @@ export default function EventForm() {
         description: formData.description.trim(),
         venue_name: formData.venue_name.trim(),
         location: formData.location.trim(),
-        start_date: new Date(formData.start_date).toISOString(),
-        end_date: new Date(formData.end_date).toISOString(),
+        start_date: lagosInputToISO(formData.start_date),
+        end_date: lagosInputToISO(formData.end_date),
         category: formData.category,
         price_info: formData.price_info.trim() || undefined,
         registration_url: formData.registration_url.trim() || undefined,
@@ -451,12 +451,12 @@ export default function EventForm() {
               {/* Start Date */}
               <div>
                 <label htmlFor="start_date" className="block text-sm font-medium mb-2">
-                  Start Date <span className="text-destructive">*</span>
+                  Starts (Lagos time) <span className="text-destructive">*</span>
                 </label>
                 <Input
                   id="start_date"
                   name="start_date"
-                  type="date"
+                  type="datetime-local"
                   value={formData.start_date}
                   onChange={handleChange}
                   className={errors.start_date ? 'border-destructive' : ''}
@@ -469,12 +469,12 @@ export default function EventForm() {
               {/* End Date */}
               <div>
                 <label htmlFor="end_date" className="block text-sm font-medium mb-2">
-                  End Date <span className="text-destructive">*</span>
+                  Ends (Lagos time) <span className="text-destructive">*</span>
                 </label>
                 <Input
                   id="end_date"
                   name="end_date"
-                  type="date"
+                  type="datetime-local"
                   value={formData.end_date}
                   onChange={handleChange}
                   min={formData.start_date}
