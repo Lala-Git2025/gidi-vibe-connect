@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, ReactNode } from 'react';
 import { CreatePostModal, EditingPost } from '../components/CreatePostModal';
+import { supabase } from '../config/supabase';
+import { ensureTermsAccepted } from '../lib/terms';
 
 // Single-instance composer. Mounting <CreatePostModal /> from multiple screens
 // (e.g. SocialScreen + ProfileScreen) created stacking glitches with React
@@ -18,7 +20,7 @@ type OpenOptions = {
 };
 
 type CreatePostModalContextValue = {
-  open: (options?: OpenOptions) => void;
+  open: (options?: OpenOptions) => Promise<void>;
   close: () => void;
 };
 
@@ -40,7 +42,13 @@ export const CreatePostModalProvider = ({ children }: { children: ReactNode }) =
   // Ref so the callback is never a stale closure across renders.
   const onPostCreatedRef = useRef<(() => void) | undefined>(undefined);
 
-  const open = useCallback((options?: OpenOptions) => {
+  const open = useCallback(async (options?: OpenOptions) => {
+    // A new post needs the Terms accepted first; editing one does not. Guests
+    // open the composer as before and are asked to sign in when they submit.
+    if (!options?.editingPost) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session && !(await ensureTermsAccepted(session.user.id))) return;
+    }
     setEditingPost(options?.editingPost ?? null);
     setLockedCommunity(options?.lockedCommunity ?? null);
     onPostCreatedRef.current = options?.onPostCreated;

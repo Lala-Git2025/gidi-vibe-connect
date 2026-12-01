@@ -22,6 +22,7 @@ import { trackVenueEvent } from '../lib/analytics';
 import { VenueOffers } from '../components/VenueOffers';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { useTheme } from '../contexts/ThemeContext';
+import { ensureTermsAccepted } from '../lib/terms';
 import { Ionicons } from '@expo/vector-icons';
 
 const { width, height } = Dimensions.get('window');
@@ -224,6 +225,7 @@ function VenueDetailModal({
       return;
     }
     if (submittingReview) return;
+    if (!(await ensureTermsAccepted(uid))) return;
     setSubmittingReview(true);
     try {
       const { error } = await supabase

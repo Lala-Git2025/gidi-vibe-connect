@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Application from 'expo-application';
 import { supabase } from '../config/supabase';
+import { TERMS_URL } from '../lib/terms';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme, polished } from '../contexts/ThemeContext';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -52,6 +53,7 @@ export default function ProfileScreen() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   // Settings state
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
@@ -574,6 +576,11 @@ export default function ProfileScreen() {
       return;
     }
 
+    if (!agreedToTerms) {
+      Alert.alert('One more step', 'Please confirm that you are 18 or older and agree to the Terms of Service.');
+      return;
+    }
+
     setLoading(true);
     try {
       console.log('Attempting sign up for:', email);
@@ -584,6 +591,9 @@ export default function ProfileScreen() {
           data: {
             full_name: fullName,
             username: username.toLowerCase(),
+            // Recorded server-side by handle_new_user with the time and the
+            // current Terms version; see lib/terms.ts.
+            terms_accepted: true,
           }
         }
       });
@@ -1234,6 +1244,29 @@ export default function ProfileScreen() {
                 {authMode === 'signin' && (
                   <TouchableOpacity onPress={() => setAuthMode('forgot')}>
                     <Text style={styles.forgotPasswordLink}>Forgot Password?</Text>
+                  </TouchableOpacity>
+                )}
+
+                {authMode === 'signup' && (
+                  <TouchableOpacity
+                    style={styles.termsRow}
+                    onPress={() => setAgreedToTerms((v) => !v)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: agreedToTerms }}
+                    accessibilityLabel="I'm 18 or older and I agree to the Terms of Service, including the Community rules"
+                  >
+                    <Ionicons
+                      name={agreedToTerms ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={agreedToTerms ? colors.primary : colors.textSecondary}
+                    />
+                    <Text style={styles.termsText}>
+                      I'm 18 or older and I agree to the{' '}
+                      <Text style={styles.termsLink} onPress={() => Linking.openURL(TERMS_URL)}>
+                        Terms of Service
+                      </Text>
+                      , including the Community rules.
+                    </Text>
                   </TouchableOpacity>
                 )}
 
@@ -2152,6 +2185,22 @@ const getStyles = (colors: any) => StyleSheet.create({
     color: colors.primary,
     textAlign: 'right',
     marginTop: -8,
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 16,
+  },
+  termsText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+  },
+  termsLink: {
+    color: colors.primary,
+    fontWeight: '600',
   },
   submitButton: {
     height: 48,

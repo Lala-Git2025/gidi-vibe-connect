@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useState, ReactNode } f
 import { Alert } from 'react-native';
 import { supabase } from '../config/supabase';
 import { pickMedia } from '../lib/mediaCapture';
+import { ensureTermsAccepted } from '../lib/terms';
 import { STORY_ALLOWED_MIME, STORY_MAX_BYTES, uploadMedia } from '../lib/uploadFile';
 import { StoryEditor, StoryEditorData } from '../components/StoryEditor';
 
@@ -55,6 +56,7 @@ export const StoryCreatorProvider = ({ children }: { children: ReactNode }) => {
       Alert.alert('Sign In Required', 'Please sign in to post a story.');
       return;
     }
+    if (!(await ensureTermsAccepted(session.user.id))) return;
 
     // Stories are the most time-sensitive surface in the app — a vibe posted
     // from the venue is the product. Capture is offered first, and video is
