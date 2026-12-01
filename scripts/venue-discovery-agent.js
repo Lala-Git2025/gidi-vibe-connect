@@ -472,7 +472,9 @@ async function main() {
         address: place.formattedAddress || null,
         latitude: place.location?.latitude ?? null,
         longitude: place.location?.longitude ?? null,
-        rating: typeof place.rating === 'number' ? place.rating : null,
+        // 0, not null, means "not yet rated" across this project: the app hides
+        // the chip for 0 (hasRating) and the trending score multiplies by it.
+        rating: typeof place.rating === 'number' ? place.rating : 0,
         ratings_total: typeof place.userRatingCount === 'number' ? place.userRatingCount : null,
         contact_phone: place.nationalPhoneNumber || null,
         website_url: place.websiteUri || null,

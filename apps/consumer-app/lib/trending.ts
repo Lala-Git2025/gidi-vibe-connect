@@ -69,7 +69,7 @@ export const isPromotionLive = (v: TrendingVenue, now = Date.now()): boolean =>
  * most recently promoted one. A star next to "0.0" reads as a venue rated
  * zero rather than one not yet rated, so there is nothing to show.
  */
-export const hasRating = (v: TrendingVenue): boolean =>
+export const hasRating = (v: { rating?: number | null }): boolean =>
   typeof v.rating === 'number' && v.rating > 0;
 
 /** Duplicate names arrive from the venue discovery agent. */
