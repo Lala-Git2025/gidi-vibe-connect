@@ -423,11 +423,14 @@ export default function ProfileScreen() {
       return;
     }
 
-    // Request permission
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Please allow access to your photo library to upload a profile picture.');
-      return;
+    // Android uses the system photo picker, which needs no permission (and
+    // app.json blocks READ_MEDIA_*, so asking would always be denied there).
+    if (Platform.OS !== 'android') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Required', 'Please allow access to your photo library to upload a profile picture.');
+        return;
+      }
     }
 
     // Launch image picker
