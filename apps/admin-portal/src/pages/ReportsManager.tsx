@@ -136,18 +136,15 @@ export default function ReportsManager() {
     const next = !report.postHidden;
     setBusyId(report.id);
     try {
-      await supabase
-        .from('social_posts')
-        .update({
-          is_hidden: next,
-          hidden_reason: next ? `Report: ${report.reason}` : null,
-          hidden_at: next ? new Date().toISOString() : null,
-        })
-        .eq('id', report.post_id);
-      await supabase.from('post_reports').update({ status: next ? 'actioned' : 'reviewed' }).eq('id', report.id);
-      await logAdminAction(next ? 'hide_post' : 'unhide_post', 'social_post', report.post_id, {
-        report_id: report.id, reason: report.reason,
+      // One call hides the post, settles the report and writes the audit row
+      // together; admins have no direct UPDATE on social_posts.
+      const { error } = await supabase.rpc('admin_set_post_hidden', {
+        p_post_id: report.post_id,
+        p_hidden: next,
+        p_reason: next ? `Report: ${report.reason}` : null,
+        p_report_id: report.id,
       });
+      if (error) alert(`Could not ${next ? 'hide' : 'restore'} the post: ${error.message}`);
       await load();
     } finally {
       setBusyId(null);

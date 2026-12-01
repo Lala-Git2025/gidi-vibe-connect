@@ -202,27 +202,9 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
       setUser(authData.user);
       setLoading(false);
 
-      // 2. Create business subscription (Free tier)
-      const { error: subscriptionError } = await supabase
-        .from('business_subscriptions')
-        .insert({
-          user_id: authData.user.id,
-          tier: 'Free',
-          status: 'active',
-          current_period_start: new Date().toISOString(),
-          current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days
-          max_venues: 1,
-          max_photos_per_venue: 10,
-          max_events_per_month: 5,
-          can_view_analytics: false,
-          can_create_offers: false,
-          can_manage_menu: false,
-          priority_listing: false,
-        });
-
-      if (subscriptionError) {
-        console.error('Failed to create subscription:', subscriptionError);
-      }
+      // 2. The Free subscription row is created by the database
+      // (on_business_owner_created), and plan entitlements are not writable
+      // from the client.
 
       // No auto-approved verification request on signup. Owners now request
       // verification manually via /verification; an admin reviews and approves
