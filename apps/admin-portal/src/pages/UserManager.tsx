@@ -9,7 +9,6 @@ import {
   BadgeCheck,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { logAdminAction } from '../lib/audit';
 import { downloadCsv } from '../lib/csv';
 import { useAdminAuth } from '../contexts/AdminAuthContext';
 
@@ -52,6 +51,7 @@ export default function UserManager() {
   // Seeded from ?q= so the header search lands here with the term applied.
   const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
@@ -99,19 +99,40 @@ export default function UserManager() {
   }, [fetchFilterCounts]);
   useEffect(() => {
     setPage(0);
+    setRoleError(null);
   }, [search, roleFilter]);
 
+  // Admins (not Super Admins) may change non-admin roles only when a Super
+  // Admin has granted can_manage_users; admin_set_user_role enforces the same.
+  const [canManageUsers, setCanManageUsers] = useState(false);
+  useEffect(() => {
+    if (!currentProfile?.user_id) return;
+    supabase
+      .from('admin_profiles')
+      .select('can_manage_users')
+      .eq('user_id', currentProfile.user_id)
+      .maybeSingle()
+      .then(({ data }) => setCanManageUsers(!!data?.can_manage_users));
+  }, [currentProfile?.user_id]);
+
+  // Roles change only through admin_set_user_role, which enforces who may grant
+  // what and writes the audit row in the same transaction. A direct UPDATE of
+  // profiles.role is refused by the database.
   const handleRoleChange = async (userId: string, newRole: UserRole) => {
     setSavingId(userId);
-    await supabase.from('profiles').update({ role: newRole }).eq('user_id', userId);
-    await logAdminAction('role_change', 'profile', userId, {
-      name: users.find((u) => u.user_id === userId)?.full_name ?? userId,
-      target: newRole,
+    setRoleError(null);
+    const { error } = await supabase.rpc('admin_set_user_role', {
+      p_user_id: userId,
+      p_role: newRole,
     });
-    setUsers((prev) =>
-      prev.map((u) => (u.user_id === userId ? { ...u, role: newRole } : u)),
-    );
-    fetchFilterCounts();
+    if (error) {
+      setRoleError(`Could not change the role: ${error.message}`);
+    } else {
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === userId ? { ...u, role: newRole } : u)),
+      );
+      fetchFilterCounts();
+    }
     setSavingId(null);
   };
 
@@ -130,8 +151,14 @@ export default function UserManager() {
     );
   };
 
+  // Granting or removing admin rights is reserved for Super Admins.
+  const isSuperAdmin = currentProfile?.role === 'Super Admin';
+  const roleOptions = isSuperAdmin ? ROLE_OPTIONS : ROLE_OPTIONS.filter((r) => r !== 'Admin');
+
   const canEditRole = (user: UserRow) =>
-    user.role !== 'Super Admin' && user.user_id !== currentProfile?.user_id;
+    user.role !== 'Super Admin' &&
+    user.user_id !== currentProfile?.user_id &&
+    (isSuperAdmin || (canManageUsers && user.role !== 'Admin'));
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
 
@@ -218,6 +245,16 @@ export default function UserManager() {
       </div>
 
       {/* Table */}
+      {roleError && (
+        <div
+          className="ap-card"
+          role="alert"
+          style={{ padding: '10px 14px', marginBottom: 12, color: '#B91C1C', fontSize: 13 }}
+        >
+          {roleError}
+        </div>
+      )}
+
       <div className="ap-card" style={{ overflow: 'hidden' }}>
         {loading ? (
           <div style={{ padding: 48, textAlign: 'center' }}>
@@ -319,13 +356,13 @@ export default function UserManager() {
                           background: '#fff',
                         }}
                       >
-                        {ROLE_OPTIONS.map((r) => (
+                        {roleOptions.map((r) => (
                           <option key={r} value={r}>
                             {r}
                           </option>
                         ))}
-                        {u.role === 'Super Admin' && (
-                          <option value="Super Admin">Super Admin</option>
+                        {!roleOptions.includes(u.role) && (
+                          <option value={u.role}>{u.role}</option>
                         )}
                       </select>
                       {savingId === u.user_id && (
