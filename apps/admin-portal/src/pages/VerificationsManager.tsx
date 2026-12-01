@@ -31,12 +31,14 @@ export default function VerificationsManager() {
 
   const fetchRequests = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('verification_requests')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(200);
-    setRequests((data as VerificationRequest[]) ?? []);
+    // A failed read must not look like an empty queue.
+    if (error) alert(`Could not load verification requests: ${error.message}`);
+    else setRequests((data as VerificationRequest[]) ?? []);
     setLoading(false);
   };
 

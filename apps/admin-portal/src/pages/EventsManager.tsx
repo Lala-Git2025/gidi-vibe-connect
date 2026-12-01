@@ -89,8 +89,14 @@ export default function EventsManager() {
   const update = async (ev: EventRow, patch: Partial<EventRow>, action: string) => {
     setBusyId(ev.id);
     try {
-      await supabase.from('events').update(patch).eq('id', ev.id);
-      await logAdminAction(action, 'event', ev.id, { title: ev.title, source: ev.source });
+      // An UPDATE that RLS filters out succeeds with zero rows, so ask for the
+      // row back and only log what actually changed.
+      const { data, error } = await supabase.from('events').update(patch).eq('id', ev.id).select('id');
+      if (error || !data?.length) {
+        alert(`Could not update "${ev.title}": ${error?.message ?? 'no rows changed'}`);
+      } else {
+        await logAdminAction(action, 'event', ev.id, { title: ev.title, source: ev.source });
+      }
       await load();
     } finally {
       setBusyId(null);

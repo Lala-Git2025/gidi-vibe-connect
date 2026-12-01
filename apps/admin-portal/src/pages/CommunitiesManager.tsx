@@ -48,10 +48,18 @@ export default function CommunitiesManager() {
   const toggleActive = async (c: CommunityRow) => {
     setBusyId(c.id);
     try {
-      await supabase.from('communities').update({ is_active: !c.is_active }).eq('id', c.id);
-      await logAdminAction(c.is_active ? 'retire_community' : 'restore_community', 'community', c.id, {
-        name: c.name,
-      });
+      const { data, error } = await supabase
+        .from('communities')
+        .update({ is_active: !c.is_active })
+        .eq('id', c.id)
+        .select('id');
+      if (error || !data?.length) {
+        alert(`Could not update "${c.name}": ${error?.message ?? 'no rows changed'}`);
+      } else {
+        await logAdminAction(c.is_active ? 'retire_community' : 'restore_community', 'community', c.id, {
+          name: c.name,
+        });
+      }
       await load();
     } finally {
       setBusyId(null);
