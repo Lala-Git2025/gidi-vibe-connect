@@ -655,11 +655,12 @@ export default function ProfileScreen() {
 
     setLoading(true);
     try {
-      console.log('Sending password reset to:', email);
-      // Don't use redirectTo - let Supabase handle password reset via its web interface
-      const { data, error } = await supabase.auth.resetPasswordForEmail(email);
-
-      console.log('Password reset response:', { data, error });
+      // Supabase hosts no reset page: without redirectTo the link lands on the
+      // project's Site URL. The landing site's page sets the new password.
+      // The URL must be listed under Auth → URL Configuration → Redirect URLs.
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: 'https://www.gidiconnect.com/reset-password',
+      });
 
       if (error) throw error;
 
