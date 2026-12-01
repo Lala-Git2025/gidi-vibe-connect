@@ -58,9 +58,10 @@ export default function Health() {
       };
     };
 
-    const [traffic, readings, news, events, reports, flagRows] = await Promise.all([
+    const [traffic, readings, radio, news, events, reports, flagRows] = await Promise.all([
       newest('traffic_live_routes', 'updated_at'),
       newest('traffic_route_readings', 'observed_at'),
+      newest('traffic_reports', 'scraped_at'),
       newest('news', 'created_at'),
       newest('events', 'created_at'),
       newest('post_reports', 'created_at'),
@@ -68,15 +69,25 @@ export default function Health() {
     ]);
 
     setFeeds([
+      // pg_cron calls every 15 minutes, but the function paces itself to the
+      // Google Routes quota (100 calls/day = one pass of 8 corridors every
+      // 2 hours), so a healthy feed is up to ~135 minutes old.
       {
         key: 'traffic', label: 'Live traffic (pg_cron)',
-        detail: 'Eight corridors, every 15 minutes',
-        ageMinutes: newestAge(traffic.at), staleAfterMinutes: 60, count: traffic.count,
+        detail: 'Eight corridors, about every 2 hours (Google Routes quota)',
+        ageMinutes: newestAge(traffic.at), staleAfterMinutes: 4 * 60, count: traffic.count,
       },
       {
         key: 'readings', label: 'Traffic history',
         detail: 'Append-only reading log',
-        ageMinutes: newestAge(readings.at), staleAfterMinutes: 60, count: readings.count,
+        ageMinutes: newestAge(readings.at), staleAfterMinutes: 4 * 60, count: readings.count,
+      },
+      // The station posts a few times a day and goes quiet overnight, so only
+      // a full day without a report means the source is broken.
+      {
+        key: 'radio', label: 'Traffic radio reports',
+        detail: 'Lagos Traffic Radio 96.1FM, checked every 20 minutes',
+        ageMinutes: newestAge(radio.at), staleAfterMinutes: 24 * 60, count: radio.count,
       },
       {
         key: 'news', label: 'Gidi News scraper',

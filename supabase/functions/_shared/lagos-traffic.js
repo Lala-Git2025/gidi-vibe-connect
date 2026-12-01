@@ -75,6 +75,21 @@ export const PUBLISHED_AT_SELECTORS = [
 /** The listing carries non-traffic posts; only these are ours. */
 export const isTrafficTitle = (title) => /traffic|incident|update/i.test(title ?? '');
 
+/**
+ * A listing page with no article links at all is a broken source, not a
+ * quiet day. A quiet day still lists the station's older posts; zero links
+ * means the page is not the listing any more.
+ *
+ * This is how the feed died unnoticed: on 2026-11-17 the station's host
+ * suspended the account, every URL began redirecting to a cPanel "Account
+ * Suspended" page that answers 200, and the run reported "no traffic posts"
+ * with a 200 every 20 minutes for two weeks. Both runtimes now fail the run
+ * with this message, naming what was actually served.
+ */
+export const brokenListingMessage = ({ pageTitle, servedFrom }) =>
+  `listing page has no posts at all, so the site is down or its layout changed ` +
+  `(served "${(pageTitle || 'untitled').trim().slice(0, 80)}" from ${servedFrom})`;
+
 export const BODY_MAX_CHARS = 4000;
 
 /**

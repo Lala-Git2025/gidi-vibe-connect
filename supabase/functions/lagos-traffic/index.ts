@@ -51,6 +51,7 @@ import {
   BODY_MAX_CHARS,
   MIN_CONFIDENCE,
   isTrafficTitle,
+  brokenListingMessage,
   normalisePublishedAt,
   classify,
   buildReportRow,
@@ -61,13 +62,14 @@ import {
 const PACE_MS = 1200;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const fetchHtml = async (url: string, timeoutMs = 20000): Promise<string> => {
+/** The page, and the URL it was finally served from after any redirects. */
+const fetchHtml = async (url: string, timeoutMs = 20000): Promise<{ html: string; servedFrom: string }> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { headers: HTTP_HEADERS, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.text();
+    return { html: await res.text(), servedFrom: res.url || url };
   } finally {
     clearTimeout(timer);
   }
@@ -122,9 +124,16 @@ serve(async (req: Request) => {
   // ── 1. Listing ────────────────────────────────────────────────────────────
   let listing: Array<{ url: string; title: string }> = [];
   try {
-    const doc = parse(await fetchHtml(SOURCE_URL));
+    const { html, servedFrom } = await fetchHtml(SOURCE_URL);
+    const doc = parse(html);
+    const links = doc?.querySelectorAll(LISTING_LINK_SELECTOR) ?? [];
+    if (links.length === 0) {
+      throw new Error(
+        brokenListingMessage({ pageTitle: doc?.querySelector('title')?.textContent ?? '', servedFrom }),
+      );
+    }
     const seen = new Set<string>();
-    for (const node of doc?.querySelectorAll(LISTING_LINK_SELECTOR) ?? []) {
+    for (const node of links) {
       const el = node as unknown as Element;
       const url = el.getAttribute('href')?.trim();
       const title = el.textContent?.trim();
@@ -181,7 +190,7 @@ serve(async (req: Request) => {
 
   for (const post of fresh) {
     try {
-      const doc = parse(await fetchHtml(post.url));
+      const doc = parse((await fetchHtml(post.url)).html);
 
       const headline = doc?.querySelector(HEADLINE_SELECTOR)?.textContent?.trim() || post.title;
       const body =
