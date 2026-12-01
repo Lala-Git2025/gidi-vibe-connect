@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../config/supabase';
+import { useAuthKey } from '../lib/authUser';
 import { useTheme } from '../contexts/ThemeContext';
 
 /**
@@ -73,7 +74,7 @@ const formatTimeAgo = (iso: string): string => {
   return `${Math.floor(hr / 24)}d`;
 };
 
-export const NotificationsBell = () => {
+const Bell = () => {
   const { colors } = useTheme();
   const styles = getStyles(colors);
 
@@ -381,3 +382,7 @@ const getStyles = (colors: any) => StyleSheet.create({
     marginTop: 2,
   },
 });
+
+// The bell resolves the user once; keying it by account makes sign-in and
+// sign-out swap in the right notifications.
+export const NotificationsBell = () => <Bell key={useAuthKey()} />;
