@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { confirmRedirect } from '../lib/confirmEmail';
 import { withTimeout } from '../lib/withTimeout';
 import { identifyUser } from '../lib/sentry';
 import {
@@ -199,10 +200,17 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
         email: data.email,
         password: data.password,
         options: {
+          // Where the confirmation link lands. detectSessionInUrl picks the
+          // session out of the link, and Login forwards to the dashboard.
+          emailRedirectTo: confirmRedirect(),
           data: {
             full_name: data.fullName,
             role: 'Business Owner',
+            // handle_new_user copies these two onto business_profiles; the
+            // portal cannot, because there is no session until the email is
+            // confirmed.
             business_name: data.businessName,
+            business_phone: data.phone,
             // handle_new_user stamps the time and Terms version when true.
             terms_accepted: data.termsAccepted,
           },
@@ -211,6 +219,11 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
 
       if (authError) return { error: authError };
       if (!authData.user) return { error: new Error('User creation failed') };
+
+      // With email confirmation on, sign-up creates the account but no
+      // session. Setting the user here would send the owner to a dashboard
+      // whose every query is refused; they sign in from the emailed link.
+      if (!authData.session) return { error: null, needsConfirmation: true };
 
       // Set user immediately so navigation works before onAuthStateChange fires
       setUser(authData.user);

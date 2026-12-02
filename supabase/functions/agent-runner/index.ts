@@ -1,7 +1,16 @@
 // agent-runner — single entry point for every Claude-as-admin invocation.
 //
 // Request body:
-//   { agent_name: string, input: object, triggered_by?: "cron"|"webhook"|"admin"|"user" }
+//   { agent_name: string, input: object, triggered_by?: "cron"|"webhook" }
+//
+// Callers (verify_jwt is off so pg_net and webhooks can reach it, so the
+// function checks for itself, before anything else runs):
+//   - pg_cron / pg_net:   x-cron-secret: <TRAFFIC_CRON_SECRET>
+//   - Database Webhooks:  Authorization: Bearer <service-role key>
+//   - an admin, by hand:  Authorization: Bearer <their access token>, and the
+//                         profile's role must be Admin or Super Admin
+// Anyone else gets 401. Without this, any stranger could spend the Anthropic
+// budget and hand an agent whatever "input" they liked (audit SEC-11).
 //
 // Required Supabase secrets:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY
@@ -47,9 +56,51 @@ async function readFlag(supabase: ReturnType<typeof adminClient>, key: string): 
   return (data as FlagRow | null) ?? null;
 }
 
+/** Compare secrets without an early exit that leaks how much matched. */
+function sameSecret(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+type Caller = 'cron' | 'service' | 'admin';
+
+async function authorize(req: Request, supabase: ReturnType<typeof adminClient>): Promise<Caller | null> {
+  const env = (name: string) => Deno.env.get(name)?.trim().replace(/^["']|["']$/g, '') ?? '';
+
+  const cronSecret = env('TRAFFIC_CRON_SECRET');
+  if (sameSecret(req.headers.get('x-cron-secret')?.trim() ?? '', cronSecret)) return 'cron';
+
+  const auth = req.headers.get('authorization') ?? '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return null;
+  if (sameSecret(token, env('SUPABASE_SERVICE_ROLE_KEY'))) return 'service';
+
+  // Otherwise it must be a signed-in admin's access token.
+  const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+  if (userErr || !userData?.user) return null;
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('user_id', userData.user.id)
+    .maybeSingle();
+  return profile?.role === 'Admin' || profile?.role === 'Super Admin' ? 'admin' : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  let supabase;
+  try {
+    supabase = adminClient();
+  } catch (err) {
+    return json({ error: String(err) }, 500);
+  }
+
+  const caller = await authorize(req, supabase);
+  if (!caller) return json({ error: 'unauthorized' }, 401);
 
   let body: { agent_name?: string; input?: unknown; triggered_by?: string };
   try {
@@ -60,7 +111,10 @@ Deno.serve(async (req) => {
 
   const agentName = body.agent_name;
   const input = (body.input ?? {}) as Record<string, unknown>;
-  const triggeredBy = body.triggered_by ?? 'webhook';
+  // Recorded on agent_runs, so it comes from who actually called, not from
+  // the body alone: only machine callers may label themselves.
+  const triggeredBy =
+    caller === 'admin' ? 'admin' : body.triggered_by === 'cron' ? 'cron' : 'webhook';
 
   if (!agentName) return json({ error: 'agent_name is required' }, 400);
 
@@ -69,13 +123,6 @@ Deno.serve(async (req) => {
 
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!anthropicKey) return json({ error: 'ANTHROPIC_API_KEY not set' }, 500);
-
-  let supabase;
-  try {
-    supabase = adminClient();
-  } catch (err) {
-    return json({ error: String(err) }, 500);
-  }
 
   // ── 1. Kill switches ───────────────────────────────────────────────────
   const master = await readFlag(supabase, 'agents.master_enabled');

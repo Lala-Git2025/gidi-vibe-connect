@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
+import { resendConfirmation } from '../lib/confirmEmail';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
@@ -19,6 +20,9 @@ export default function Signup() {
   const [error, setError] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Set once the account exists but waits on the emailed confirmation link.
+  const [sentTo, setSentTo] = useState('');
+  const [resendNote, setResendNote] = useState('');
 
   // Navigate once user is set in context
   useEffect(() => {
@@ -56,7 +60,7 @@ export default function Signup() {
 
     setLoading(true);
 
-    const { error } = await signUp({
+    const { error, needsConfirmation } = await signUp({
       email: formData.email,
       password: formData.password,
       fullName: formData.fullName,
@@ -68,9 +72,57 @@ export default function Signup() {
     if (error) {
       setError(error.message);
       setLoading(false);
+      return;
     }
-    // navigation handled by useEffect above
+    if (needsConfirmation) {
+      setSentTo(formData.email.trim());
+      setLoading(false);
+    }
+    // otherwise signed in: navigation handled by useEffect above
   };
+
+  const handleResend = async () => {
+    setResendNote('');
+    setLoading(true);
+    const { error } = await resendConfirmation(sentTo);
+    setLoading(false);
+    setResendNote(error ? error.message : 'Sent again. It can take a minute or two to arrive.');
+  };
+
+  if (sentTo) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/10 to-background p-4">
+        <Card className="w-full max-w-md">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-3xl font-bold text-center">Check your email</CardTitle>
+            <CardDescription className="text-center">
+              We sent a confirmation link to <strong>{sentTo}</strong>.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>Open the link to finish creating your account. It signs you in to the portal.</p>
+            <p>Nothing there? Check your spam folder, or send it again.</p>
+            {resendNote && (
+              <div className="p-3 text-sm bg-primary/10 border border-primary/20 rounded-md text-foreground" role="status">
+                {resendNote}
+              </div>
+            )}
+          </CardContent>
+          <CardFooter className="flex flex-col space-y-4">
+            <Button type="button" variant="outline" className="w-full" onClick={handleResend} disabled={loading}>
+              {loading ? 'Sending...' : 'Resend the link'}
+            </Button>
+            <div className="text-sm text-center text-muted-foreground">
+              Already confirmed?{' '}
+              <Link to="/login" className="text-primary hover:underline font-medium">
+                Sign in
+              </Link>
+            </div>
+          </CardFooter>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/10 to-background p-4">

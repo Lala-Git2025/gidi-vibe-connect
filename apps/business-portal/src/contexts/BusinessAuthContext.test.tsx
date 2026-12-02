@@ -183,3 +183,84 @@ describe('BusinessAuthProvider — spinner never gets stranded', () => {
     expect(screen.getByTestId('spinner')).toHaveTextContent('settled');
   });
 });
+
+describe('BusinessAuthProvider — sign-up with email confirmation on', () => {
+  /** Exposes signUp so a test can call it and read what came back. */
+  let signUpRef: ReturnType<typeof useBusinessAuth>['signUp'] | null = null;
+  function SignUpProbe() {
+    signUpRef = useBusinessAuth().signUp;
+    return <Probe />;
+  }
+
+  const FORM = {
+    email: 'owner@example.com',
+    password: 'secret123',
+    fullName: 'Test Owner',
+    businessName: 'Bar X',
+    phone: '+234 800 000 0000',
+    termsAccepted: true,
+  };
+
+  beforeEach(() => {
+    mockAuth.signUp.mockReset();
+    mockAuth.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
+    mockAuth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+  });
+
+  it('reports needsConfirmation and stays signed out when no session comes back', async () => {
+    mockAuth.signUp.mockResolvedValue({ data: { user: { id: 'new-1' }, session: null }, error: null });
+    render(
+      <BusinessAuthProvider>
+        <SignUpProbe />
+      </BusinessAuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('spinner')).toHaveTextContent('settled'));
+
+    let result: Awaited<ReturnType<NonNullable<typeof signUpRef>>> | null = null;
+    await act(async () => { result = await signUpRef!(FORM); });
+
+    expect(result).toEqual({ error: null, needsConfirmation: true });
+    // A user without a session would open a dashboard whose queries all fail.
+    expect(screen.getByTestId('user')).toHaveTextContent('none');
+  });
+
+  it('sends the business name, phone and a confirmation redirect with the sign-up', async () => {
+    mockAuth.signUp.mockResolvedValue({ data: { user: { id: 'new-1' }, session: null }, error: null });
+    render(
+      <BusinessAuthProvider>
+        <SignUpProbe />
+      </BusinessAuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('spinner')).toHaveTextContent('settled'));
+    await act(async () => { await signUpRef!(FORM); });
+
+    const calls = mockAuth.signUp.mock.calls as unknown as Array<[{ options: { emailRedirectTo: string; data: Record<string, unknown> } }]>;
+    const { options } = calls[0][0];
+    expect(options.emailRedirectTo).toBe(`${window.location.origin}/login`);
+    expect(options.data).toMatchObject({
+      role: 'Business Owner',
+      business_name: 'Bar X',
+      business_phone: '+234 800 000 0000',
+      terms_accepted: true,
+    });
+  });
+
+  it('signs straight in when the project still auto-confirms', async () => {
+    mockAuth.signUp.mockResolvedValue({
+      data: { user: { id: 'new-1' }, session: { user: { id: 'new-1' } } },
+      error: null,
+    });
+    render(
+      <BusinessAuthProvider>
+        <SignUpProbe />
+      </BusinessAuthProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('spinner')).toHaveTextContent('settled'));
+
+    let result: Awaited<ReturnType<NonNullable<typeof signUpRef>>> | null = null;
+    await act(async () => { result = await signUpRef!(FORM); });
+
+    expect(result).toEqual({ error: null });
+    expect(screen.getByTestId('user')).toHaveTextContent('new-1');
+  });
+});

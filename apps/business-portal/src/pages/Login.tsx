@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
 import { supabase } from '../lib/supabase';
+import { isEmailNotConfirmed, resendConfirmation } from '../lib/confirmEmail';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
@@ -14,6 +15,8 @@ export default function Login() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+  // The last sign-in was refused because the email is not confirmed yet.
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   // Navigate once user is set in context
   useEffect(() => {
@@ -25,15 +28,35 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
+    setUnconfirmed(false);
     setLoading(true);
 
     const { error } = await signIn(email, password);
 
     if (error) {
-      setError(error.message);
+      if (isEmailNotConfirmed(error)) {
+        setUnconfirmed(true);
+        setError('Confirm your email first: open the link we sent when you signed up.');
+      } else {
+        setError(error.message);
+      }
       setLoading(false);
     }
     // navigation handled by useEffect above
+  };
+
+  const handleResend = async () => {
+    setError('');
+    setNotice('');
+    setLoading(true);
+    const { error } = await resendConfirmation(email);
+    setLoading(false);
+    if (error) setError(error.message);
+    else {
+      setUnconfirmed(false);
+      setNotice(`We sent a new confirmation link to ${email.trim()}.`);
+    }
   };
 
   // The reset link opens the landing site's reset page, which sets the new
@@ -68,6 +91,19 @@ export default function Login() {
             {error && (
               <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md">
                 {error}
+                {unconfirmed && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      disabled={loading}
+                      className="font-medium underline"
+                    >
+                      Send the link again
+                    </button>
+                  </>
+                )}
               </div>
             )}
             {notice && (

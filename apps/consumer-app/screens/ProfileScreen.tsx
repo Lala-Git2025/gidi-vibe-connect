@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Application from 'expo-application';
 import { supabase } from '../config/supabase';
 import { TERMS_URL } from '../lib/terms';
+import { EMAIL_CONFIRMED_URL, isEmailNotConfirmed, resendConfirmation } from '../lib/confirmEmail';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme, polished } from '../contexts/ThemeContext';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -57,9 +58,7 @@ export default function ProfileScreen() {
 
   // Settings state
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [isPrivate, setIsPrivateState] = useState(false);
-  const [locationEnabled, setLocationEnabled] = useState(true);
 
   // Keyboard state for auth modal
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -544,7 +543,20 @@ export default function ProfileScreen() {
         password,
       });
 
-      if (error) throw error;
+      if (error) {
+        if (isEmailNotConfirmed(error)) {
+          Alert.alert(
+            'Confirm your email first',
+            `Open the link we sent to ${email.trim()} when you signed up, then sign in here.`,
+            [
+              { text: 'OK', style: 'cancel' },
+              { text: 'Send it again', onPress: () => resendConfirmation(email) },
+            ],
+          );
+          return;
+        }
+        throw error;
+      }
 
       Alert.alert('Success', 'Welcome back!');
       setAuthModalVisible(false);
@@ -591,6 +603,9 @@ export default function ProfileScreen() {
         email,
         password,
         options: {
+          // A web page, not the app: the link is often opened on another
+          // device, and it only has to confirm the address.
+          emailRedirectTo: EMAIL_CONFIRMED_URL,
           data: {
             full_name: fullName,
             username: username.toLowerCase(),
@@ -622,13 +637,17 @@ export default function ProfileScreen() {
           setFullName('');
           setUsername('');
         } else {
-          // Email confirmation required
-          Alert.alert('Check Your Email', 'We sent a confirmation link to your email. Please verify to complete sign up.');
-          setAuthModalVisible(false);
-          setEmail('');
+          // Email confirmation required. Leave the sheet on Sign In with the
+          // address filled in, which is the next thing they will need.
+          Alert.alert(
+            'Check your email',
+            `We sent a confirmation link to ${email.trim()}. Open it, then come back and sign in.`,
+          );
+          setAuthMode('signin');
           setPassword('');
           setFullName('');
           setUsername('');
+          setAgreedToTerms(false);
         }
       }
     } catch (error: any) {
@@ -1380,27 +1399,23 @@ export default function ProfileScreen() {
               <View style={styles.settingsSection}>
                 <Text style={styles.settingsSectionTitle}>Preferences</Text>
 
-                <View style={styles.settingsItem}>
+                {/* Both old switches here were local state nothing read: the
+                    app never uses device location, and notification
+                    permission belongs to the phone. This row hands off to the
+                    place that actually controls it. */}
+                <TouchableOpacity
+                  style={styles.settingsItem}
+                  onPress={() => Linking.openSettings()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Notifications. Opens your phone's settings for Gidi Connect."
+                >
                   <Ionicons name="notifications-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
-                  <Text style={styles.settingsItemText}>Push Notifications</Text>
-                  <Switch
-                    value={notificationsEnabled}
-                    onValueChange={setNotificationsEnabled}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                    thumbColor={notificationsEnabled ? colors.text : colors.textSecondary}
-                  />
-                </View>
-
-                <View style={styles.settingsItem}>
-                  <Ionicons name="location-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
-                  <Text style={styles.settingsItemText}>Location Services</Text>
-                  <Switch
-                    value={locationEnabled}
-                    onValueChange={setLocationEnabled}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                    thumbColor={locationEnabled ? colors.text : colors.textSecondary}
-                  />
-                </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingsItemText}>Notifications</Text>
+                    <Text style={styles.settingsItemHint}>Turn them on or off in your phone's settings.</Text>
+                  </View>
+                  <Text style={styles.settingsItemArrow}>›</Text>
+                </TouchableOpacity>
 
                 {/* Theme Selection */}
                 <View style={styles.settingsItem}>
