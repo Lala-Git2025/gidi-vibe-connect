@@ -88,11 +88,18 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
 
     // Listen for auth changes
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+      (_event, session) => {
+        // Synchronous on purpose. supabase-js runs this callback while it
+        // holds its auth lock, and every request made from here waits for
+        // that same lock. Awaiting one deadlocked until the 8 s request
+        // timeout, so reopening the portal showed "Couldn't load your
+        // profile" (init's refreshSession fires this callback). The load is
+        // started just after the callback returns and the lock is released.
         if (!mounted) return;
         setUser(session?.user ?? null);
         if (session?.user) {
-          await fetchUserData(session.user.id);
+          const userId = session.user.id;
+          setTimeout(() => { if (mounted) fetchUserData(userId); }, 0);
         } else {
           setProfile(null);
           setSubscription(null);

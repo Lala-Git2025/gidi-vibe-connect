@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 /**
  * AdminLayout gates on `loading || (!profile && profileFetching)` — the same
@@ -78,6 +78,28 @@ beforeEach(() => {
 });
 
 describe('AdminAuthProvider — spinner never gets stranded', () => {
+
+  // The deadlock behind "Couldn't load your profile" on every reload:
+  // supabase-js holds its auth lock while it runs this callback, so a request
+  // started (let alone awaited) inside it waits for that lock. The callback
+  // must return synchronously and leave the profile load until after.
+  it('starts no Supabase request inside the auth-change callback', async () => {
+    mockAuth.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
+    mockAuth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId('spinner')).toHaveTextContent('settled'));
+
+    const calls = mockAuth.onAuthStateChange.mock.calls as unknown as Array<[(e: string, s: unknown) => unknown]>;
+    const callback = calls[calls.length - 1][0];
+    mockFrom.mockClear();
+    let returned: unknown = 'not called';
+    act(() => { returned = callback('TOKEN_REFRESHED', SESSION); });
+
+    expect(returned).toBeUndefined();
+    expect(mockFrom).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Platform Admin'));
+  });
   it('settles and exposes the admin profile on a healthy session', async () => {
     mockAuth.refreshSession.mockResolvedValue({ data: { session: SESSION }, error: null });
 
