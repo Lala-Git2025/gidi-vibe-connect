@@ -157,6 +157,7 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 ### Profile Data
 - Always fetch from `profiles` table; fallback to auth metadata, then email prefix
 - Sync auth metadata to profiles on first load if empty
+- **`profiles` has column-level SELECT grants** (migration `20261202031413`): `anon` and `authenticated` can read every column except `phone` and `location`. So `select('*')` on profiles fails, and **a new column is invisible to the apps until granted**: `GRANT SELECT (<column>) ON public.profiles TO anon, authenticated;`. A business owner's phone lives on `business_profiles.business_phone` (owner and admins only).
 
 ### Admin Access
 - Admin portal (`AdminLayout`) only allows `Admin` or `Super Admin` roles
