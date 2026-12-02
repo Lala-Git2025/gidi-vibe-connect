@@ -6,6 +6,15 @@
 <title>Gidi Connect — Discover Lagos Nightlife</title>
 <meta name="description" content="Gidi Connect is your guide to Lagos nightlife — trending venues, events, live traffic, and the people who move the city.">
 <link rel="stylesheet" href="/styles.css">
+<script>
+  // A confirmation link lands here (the Auth Site URL) when the sign-up named
+  // no redirect, which older app builds don't, or named one that is not in
+  // the Redirect URLs list. Hand it to the page that explains it, and use
+  // replace() so the session token in the fragment doesn't stay in history.
+  if (/(^|[#&])(type=signup|error_code=)/.test(location.hash)) {
+    location.replace('/email-confirmed' + location.hash);
+  }
+</script>
 </head>
 <body>
 <header class="site">

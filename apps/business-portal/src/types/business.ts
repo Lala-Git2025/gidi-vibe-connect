@@ -117,7 +117,11 @@ export interface BusinessAuthContextType {
   profileFetching: boolean;
   /** Re-attempt the profile fetch — lets the UI offer a retry instead of hanging. */
   refreshProfile: () => Promise<void>;
-  signUp: (data: BusinessSignupData) => Promise<{ error: Error | null }>;
+  /**
+   * needsConfirmation: the account exists but has no session until the owner
+   * clicks the emailed link (Auth "Confirm email" is on).
+   */
+  signUp: (data: BusinessSignupData) => Promise<{ error: Error | null; needsConfirmation?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshSubscription: () => Promise<void>;

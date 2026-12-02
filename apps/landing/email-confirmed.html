@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Email Confirmed — Gidi Connect</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="/">Gidi Connect</a>
+  <nav class="site">
+    <a href="/privacy">Privacy</a>
+    <a href="/terms">Terms</a>
+  </nav>
+</header>
+<main>
+  <h1 id="heading">Confirm your email</h1>
+  <p class="updated">For the Gidi Connect app and the business portal</p>
+
+  <div class="card" id="state-done" hidden>
+    <p><strong>Your email is confirmed.</strong></p>
+    <p>Go back to the Gidi Connect app and sign in with your email and password.</p>
+  </div>
+
+  <div class="card" id="state-invalid" hidden>
+    <p><strong id="invalid-title">This confirmation link can't be used.</strong></p>
+    <p>Confirmation links work once and expire. If you've already confirmed, just sign in.
+       Otherwise sign in to the app with your email and password and choose
+       “Send it again” for a fresh link.</p>
+  </div>
+
+  <div class="card" id="state-none" hidden>
+    <p>This page finishes confirming a Gidi Connect account. Open the link from
+       your confirmation email to use it.</p>
+  </div>
+</main>
+<footer class="site">
+  <span>© Gidi Connect</span>
+  <a href="mailto:support@gidiconnect.com">support@gidiconnect.com</a>
+</footer>
+
+<script>
+{
+  // Supabase sends confirmation links here after it has already confirmed the
+  // address. The URL then carries a session in the fragment (implicit flow:
+  // #access_token=…&type=signup), or a code in the query (PKCE: ?code=…), or an
+  // error (#error=…&error_code=otp_expired). This page never uses the session:
+  // the account is confirmed by the time the browser arrives, and signing in
+  // happens in the app.
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  const get = (k) => hash.get(k) || query.get(k);
+
+  // Keep the session token out of the address bar, history and bookmarks.
+  if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+
+  const show = (id) => {
+    for (const s of ['state-done', 'state-invalid', 'state-none']) {
+      document.getElementById(s).hidden = s !== id;
+    }
+  };
+
+  if (get('error') || get('error_code')) {
+    if (get('error_code') === 'otp_expired') {
+      document.getElementById('invalid-title').textContent = 'This link has expired or was already used.';
+    }
+    show('state-invalid');
+  } else if (hash.get('access_token') || query.get('code')) {
+    document.getElementById('heading').textContent = 'You’re all set';
+    show('state-done');
+  } else {
+    show('state-none');
+  }
+}
+</script>
+</body>
+</html>
