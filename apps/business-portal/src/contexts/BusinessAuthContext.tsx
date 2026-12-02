@@ -191,6 +191,8 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
             full_name: data.fullName,
             role: 'Business Owner',
             business_name: data.businessName,
+            // handle_new_user stamps the time and Terms version when true.
+            terms_accepted: data.termsAccepted,
           },
         },
       });

@@ -17,6 +17,7 @@ export default function Signup() {
     confirmPassword: '',
   });
   const [error, setError] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Navigate once user is set in context
@@ -48,6 +49,11 @@ export default function Signup() {
       return;
     }
 
+    if (!agreed) {
+      setError('Please confirm you are 18 or older and agree to the Terms of Service');
+      return;
+    }
+
     setLoading(true);
 
     const { error } = await signUp({
@@ -56,6 +62,7 @@ export default function Signup() {
       fullName: formData.fullName,
       businessName: formData.businessName,
       phone: formData.phone,
+      termsAccepted: agreed,
     });
 
     if (error) {
@@ -168,6 +175,27 @@ export default function Signup() {
                 disabled={loading}
               />
             </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={agreed}
+                onChange={(e) => setAgreed(e.target.checked)}
+                disabled={loading}
+                className="mt-0.5 h-4 w-4 accent-primary"
+              />
+              <span className="text-muted-foreground">
+                I'm 18 or older and I agree to the{' '}
+                <a
+                  href="https://www.gidiconnect.com/terms"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary hover:underline font-medium"
+                >
+                  Terms of Service
+                </a>
+                , including the Community rules.
+              </span>
+            </label>
           </CardContent>
           <CardFooter className="flex flex-col space-y-4">
             <Button type="submit" className="w-full" disabled={loading}>

@@ -103,6 +103,8 @@ export interface BusinessSignupData {
   businessName: string;
   phone?: string;
   address?: string;
+  /** The 18+ and Terms checkbox; recorded server-side by handle_new_user. */
+  termsAccepted: boolean;
 }
 
 export interface BusinessAuthContextType {
