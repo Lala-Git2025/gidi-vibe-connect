@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../contexts/ThemeContext';
+import { LoadError } from '../components/LoadError';
 import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -56,6 +57,9 @@ export default function DiscoverScreen() {
   const [friendsActivity, setFriendsActivity] = useState<FriendActivity[]>([]);
   const [venueCategories, setVenueCategories] = useState<{ category: string; count: number }[]>([]);
   const [loading, setLoading] = useState(true);
+  // Failed loads, kept apart from "nothing yet" so neither reads as empty.
+  const [activityFailed, setActivityFailed] = useState(false);
+  const [categoriesFailed, setCategoriesFailed] = useState(false);
   const styles = getStyles(colors);
 
   useEffect(() => {
@@ -66,7 +70,8 @@ export default function DiscoverScreen() {
   /** Only the categories that actually have venues, busiest first. */
   const fetchVenueCategories = async () => {
     try {
-      const { data } = await supabase.from('venues').select('category');
+      const { data, error } = await supabase.from('venues').select('category');
+      if (error) throw error;
       const counts = new Map<string, number>();
       for (const row of data ?? []) {
         if (!row.category) continue;
@@ -77,9 +82,10 @@ export default function DiscoverScreen() {
           .sort((a, b) => b[1] - a[1])
           .map(([category, count]) => ({ category, count })),
       );
+      setCategoriesFailed(false);
     } catch (error) {
       console.log('Error fetching venue categories:', error);
-      setVenueCategories([]);
+      setCategoriesFailed(true);
     }
   };
 
@@ -101,10 +107,11 @@ export default function DiscoverScreen() {
         return;
       }
 
-      const { data: following } = await supabase
+      const { data: following, error: followsError } = await supabase
         .from('follows')
         .select('following_id')
         .eq('follower_id', session.user.id);
+      if (followsError) throw followsError;
 
       const followedIds = (following ?? []).map(f => f.following_id);
       if (followedIds.length === 0) {
@@ -112,12 +119,13 @@ export default function DiscoverScreen() {
         return;
       }
 
-      const { data: checkIns } = await supabase
+      const { data: checkIns, error: checkInsError } = await supabase
         .from('venue_check_ins')
         .select('id, user_id, venue_id, checked_in_at')
         .in('user_id', followedIds)
         .order('checked_in_at', { ascending: false })
         .limit(10);
+      if (checkInsError) throw checkInsError;
 
       if (!checkIns?.length) {
         setFriendsActivity([]);
@@ -151,9 +159,10 @@ export default function DiscoverScreen() {
             time_ago: formatTimeAgo(c.checked_in_at),
           })),
       );
+      setActivityFailed(false);
     } catch (error) {
       console.log('Error fetching friends activity:', error);
-      setFriendsActivity([]);
+      setActivityFailed(true);
     } finally {
       setLoading(false);
     }
@@ -206,6 +215,8 @@ export default function DiscoverScreen() {
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={colors.primary} />
             </View>
+          ) : friendsActivity.length === 0 && activityFailed ? (
+            <LoadError compact message="Couldn't load friends' activity." onRetry={fetchFriendsActivity} />
           ) : friendsActivity.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>No recent activity from friends</Text>
@@ -232,6 +243,9 @@ export default function DiscoverScreen() {
         {/* Venue Categories */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Venue Categories</Text>
+          {categoriesFailed && venueCategories.length === 0 && (
+            <LoadError compact message="Couldn't load venue categories." onRetry={fetchVenueCategories} />
+          )}
           <View style={styles.grid}>
             {venueCategories.map(({ category, count }) => (
               <TouchableOpacity

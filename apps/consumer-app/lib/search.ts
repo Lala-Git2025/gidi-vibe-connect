@@ -172,7 +172,8 @@ const searchVenues = async (q: string): Promise<SearchResult[]> => {
     )
     .limit(FETCH_LIMIT);
 
-  if (error || !data) return [];
+  if (error) throw error;   // useSearch reports it; an error is not "no matches"
+  if (!data) return [];
 
   return (data as any[]).map(v => ({
     kind: 'venue' as const,
@@ -205,7 +206,8 @@ const searchEvents = async (q: string): Promise<SearchResult[]> => {
     .order('start_date', { ascending: true })
     .limit(FETCH_LIMIT);
 
-  if (error || !data) return [];
+  if (error) throw error;   // useSearch reports it; an error is not "no matches"
+  if (!data) return [];
 
   return (data as any[]).map(e => ({
     kind: 'event' as const,
@@ -232,7 +234,8 @@ const searchNews = async (q: string): Promise<SearchResult[]> => {
     .order('publish_date', { ascending: false })
     .limit(FETCH_LIMIT);
 
-  if (error || !data) return [];
+  if (error) throw error;   // useSearch reports it; an error is not "no matches"
+  if (!data) return [];
 
   // Note the feed's relevance floor is deliberately NOT applied here. Dropping
   // low-relevance stories is right when someone is browsing a feed they did not
@@ -273,7 +276,8 @@ const searchPeople = async (q: string): Promise<SearchResult[]> => {
     .or(`full_name.ilike.%${q}%,username.ilike.%${q}%`)
     .limit(FETCH_LIMIT);
 
-  if (error || !data) return [];
+  if (error) throw error;   // useSearch reports it; an error is not "no matches"
+  if (!data) return [];
 
   return (data as any[])
     .filter(p => p.full_name || p.username)
@@ -383,6 +387,10 @@ const group = (results: SearchResult[], q: string): SearchGroup[] => {
 export const useSearch = (query: string) => {
   const [groups, setGroups] = useState<SearchGroup[]>([]);
   const [loading, setLoading] = useState(false);
+  /** True when any of the remote sources failed, so the groups are incomplete. */
+  const [failed, setFailed] = useState(false);
+  /** Bumped by retry() to re-run the same query. */
+  const [attempt, setAttempt] = useState(0);
   /** Monotonic id of the newest run; anything older is discarded on arrival. */
   const runId = useRef(0);
 
@@ -392,6 +400,7 @@ export const useSearch = (query: string) => {
     if (q.length < MIN_QUERY_LENGTH) {
       runId.current += 1;      // cancel anything already in flight
       setGroups([]);
+      setFailed(false);
       setLoading(false);
       return;
     }
@@ -402,8 +411,9 @@ export const useSearch = (query: string) => {
     const timer = setTimeout(async () => {
       try {
         // Areas are local and resolve immediately; the rest are one round trip
-        // each, fired together rather than in sequence.
-        const [venues, events, news, people] = await Promise.all([
+        // each, fired together rather than in sequence. allSettled so one
+        // failed source still lets the others show, and the gap is reported.
+        const settled = await Promise.allSettled([
           searchVenues(q),
           searchEvents(q),
           searchNews(q),
@@ -412,22 +422,27 @@ export const useSearch = (query: string) => {
 
         if (id !== runId.current) return;   // a newer query has since started
 
-        const all = [...searchAreas(q), ...venues, ...events, ...news, ...people]
-          .filter(r => r.score > 0);
+        const remote = settled.flatMap(r => (r.status === 'fulfilled' ? r.value : []));
+        const all = [...searchAreas(q), ...remote].filter(r => r.score > 0);
         setGroups(group(all, q));
+        setFailed(settled.some(r => r.status === 'rejected'));
       } catch (err) {
         console.log('Search error:', err);
-        if (id === runId.current) setGroups([]);
+        if (id === runId.current) {
+          setGroups([]);
+          setFailed(true);
+        }
       } finally {
         if (id === runId.current) setLoading(false);
       }
     }, DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, attempt]);
 
   const total = groups.reduce((sum, g) => sum + g.total, 0);
-  return { groups, loading, total };
+  const retry = useCallback(() => setAttempt(a => a + 1), []);
+  return { groups, loading, total, failed, retry };
 };
 
 // ── Recent searches ─────────────────────────────────────────────────────────

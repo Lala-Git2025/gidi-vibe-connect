@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIn
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme, polished } from '../contexts/ThemeContext';
+import { LoadError } from './LoadError';
 import { tile, type as T, space as S, radius as R, elevation as E, gutter } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { hasRating, type TrendingVenue } from '../lib/trending';
@@ -20,6 +21,9 @@ import { hasRating, type TrendingVenue } from '../lib/trending';
 interface TrendingVenuesProps {
   venues: TrendingVenue[];
   loading: boolean;
+  /** The last load failed; with no venues, the rail offers a retry instead of "nothing featured". */
+  failed?: boolean;
+  onRetry?: () => void;
 }
 
 // NOTE: hardcoded fallback venues were removed on 2026-05-11.
@@ -28,7 +32,7 @@ interface TrendingVenuesProps {
 // row and silently failed. We now render the empty state instead — see
 // the empty-container branch below.
 
-export const TrendingVenues = ({ venues, loading }: TrendingVenuesProps) => {
+export const TrendingVenues = ({ venues, loading, failed = false, onRetry }: TrendingVenuesProps) => {
   const { colors } = useTheme();
   const navigation = useNavigation();
   const styles = getStyles(colors);
@@ -42,6 +46,13 @@ export const TrendingVenues = ({ venues, loading }: TrendingVenuesProps) => {
   }
 
   if (venues.length === 0) {
+    if (failed && onRetry) {
+      return (
+        <View style={styles.emptyContainer}>
+          <LoadError compact message="Couldn't load featured venues." onRetry={onRetry} />
+        </View>
+      );
+    }
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyText}>Nothing is featured right now</Text>

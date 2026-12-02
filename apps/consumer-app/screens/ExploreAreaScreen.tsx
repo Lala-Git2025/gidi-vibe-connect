@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../contexts/ThemeContext';
+import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../config/supabase';
 import { useFonts, Orbitron_900Black } from '@expo-google-fonts/orbitron';
@@ -29,6 +30,9 @@ export default function ExploreAreaScreen() {
   const [allLocations, setAllLocations] = useState<string[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
+  // Failed loads, kept apart from "no venues" so neither reads as an empty city.
+  const [countsFailed, setCountsFailed] = useState(false);
+  const [venuesFailed, setVenuesFailed] = useState(false);
   const [topRated, setTopRated] = useState<Venue[]>([]);
   const [recentlyAdded, setRecentlyAdded] = useState<Venue[]>([]);
   const [showLadder, setShowLadder] = useState(false);
@@ -56,8 +60,12 @@ export default function ExploreAreaScreen() {
    */
   const fetchAreaCounts = useCallback(async () => {
     const { data, error } = await supabase.from('venues').select('location');
-    if (error || !data) return;
+    if (error || !data) {
+      setCountsFailed(true);
+      return;
+    }
     setAllLocations(data.map((v: { location: string }) => v.location));
+    setCountsFailed(false);
   }, []);
 
   const fetchVenues = useCallback(async () => {
@@ -80,9 +88,12 @@ export default function ExploreAreaScreen() {
       const { data, error } = await query;
       if (error) throw error;
       setVenues((data as Venue[]) || []);
+      setVenuesFailed(false);
     } catch (error) {
       console.log('Error fetching venues:', error);
+      // Cleared rather than kept: the old list may be a different area's.
       setVenues([]);
+      setVenuesFailed(true);
     } finally {
       setLoading(false);
     }
@@ -231,7 +242,9 @@ export default function ExploreAreaScreen() {
         <View style={styles.titleSection}>
           <Text style={styles.title}>Explore Lagos</Text>
           <Text style={styles.subtitle}>
-            {totalVenues} venue{totalVenues !== 1 ? 's' : ''} across {populated.length} area{populated.length !== 1 ? 's' : ''}
+            {countsFailed && allLocations.length === 0
+              ? 'Venues by area'
+              : `${totalVenues} venue${totalVenues !== 1 ? 's' : ''} across ${populated.length} area${populated.length !== 1 ? 's' : ''}`}
           </Text>
         </View>
 
@@ -240,9 +253,13 @@ export default function ExploreAreaScreen() {
             belongs here: this screen already was the Lagos area grid, it just
             had stock photography where the real counts should have been. */}
         <View style={styles.areasSection}>
-          <View style={styles.areasGrid}>{populated.map(renderAreaCard)}</View>
+          {countsFailed && allLocations.length === 0 ? (
+            <LoadError compact message="Couldn't load the areas." onRetry={fetchAreaCounts} />
+          ) : (
+            <View style={styles.areasGrid}>{populated.map(renderAreaCard)}</View>
+          )}
 
-          {empty.length > 0 && (
+          {empty.length > 0 && !(countsFailed && allLocations.length === 0) && (
             <Text style={styles.emptyAreasNote}>
               No venues listed yet in {empty.map(a => a.name).join(', ')}.
             </Text>
@@ -255,6 +272,8 @@ export default function ExploreAreaScreen() {
             <Text style={styles.sectionTitle}>{selected.name}</Text>
             {loading ? (
               <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: S.xl }} />
+            ) : venues.length === 0 && venuesFailed ? (
+              <LoadError compact message={`Couldn't load venues in ${selected.name}.`} onRetry={fetchVenues} />
             ) : venues.length === 0 ? (
               <Text style={styles.noVenues}>No venues listed in {selected.name} yet.</Text>
             ) : (

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'rea
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
+import { LoadError } from './LoadError';
 import { type as T, space as S, gutter, tracking } from '../theme/tokens';
 import { TrafficRow } from './TrafficRow';
 import { LiveRouteRow } from './LiveRouteRow';
@@ -29,8 +30,8 @@ export const TrafficAlert = () => {
   const { colors } = useTheme();
   const navigation = useNavigation();
   const styles = getStyles(colors);
-  const { fresh, earlier, all, newestAt, loading: reportsLoading, load: loadReports } = useTrafficReports();
-  const { routes, loading: liveLoading, load: loadLive } = useLiveRoutes();
+  const { fresh, earlier, all, newestAt, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
+  const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
 
   const load = useCallback(() => { loadReports(); loadLive(); }, [loadReports, loadLive]);
 
@@ -52,7 +53,18 @@ export const TrafficAlert = () => {
     );
   }
 
-  if (all.length === 0 && routes.length === 0) return null;
+  if (all.length === 0 && routes.length === 0) {
+    // Nothing to show because a load failed is different from a quiet road
+    // network: say so here rather than letting the band silently vanish.
+    if (reportsFailed || liveFailed) {
+      return (
+        <View style={{ paddingHorizontal: gutter }}>
+          <LoadError compact message="Couldn't check the roads." onRetry={load} />
+        </View>
+      );
+    }
+    return null;
+  }
 
   // Prefer current reports. Only fall back to older ones when there is nothing
   // current, and say so when that happens rather than passing them off as now.

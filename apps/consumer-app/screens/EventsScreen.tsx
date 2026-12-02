@@ -18,6 +18,7 @@ import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/nativ
 import { LinearGradient } from 'expo-linear-gradient';
 import { supabase } from '../config/supabase';
 import { useTheme, polished } from '../contexts/ThemeContext';
+import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 
 interface Event {
@@ -99,6 +100,8 @@ export default function EventsScreen() {
   const [activeFilter, setActiveFilter] = useState('All Events');
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
+  /** The last load failed; earlier events, if any, stay on screen. */
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [rsvpdEventIds, setRsvpdEventIds] = useState<Set<string>>(new Set());
@@ -240,8 +243,10 @@ export default function EventsScreen() {
 
       if (error) throw error;
       setEvents((data as unknown as Event[]) || []);
+      setLoadFailed(false);
     } catch (error) {
       console.error('[Events] fetch error:', error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -503,12 +508,17 @@ export default function EventsScreen() {
         {/* ── All / Regular Events ── */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>
-            {filteredEvents.length === 0
+            {loadFailed && events.length === 0
+              ? 'Events'
+              : filteredEvents.length === 0
               ? 'No events found'
               : `${filteredEvents.length} event${filteredEvents.length !== 1 ? 's' : ''}`}
           </Text>
 
-          {filteredEvents.length === 0 ? (
+          {loadFailed && events.length === 0 ? (
+            // A failed load is not an empty calendar (SOC-10).
+            <LoadError message="Couldn't load events" onRetry={loadEvents} />
+          ) : filteredEvents.length === 0 ? (
             /*
               Two different empty states, because they mean different things and
               only one of them is the user's to fix.
@@ -538,9 +548,9 @@ export default function EventsScreen() {
                 <>
                   <Text style={styles.emptyTitle}>No upcoming events listed</Text>
                   <Text style={styles.emptyText}>
-                    Lagos venues and organisers publish events here from the Gidi Connect
-                    business portal, and nothing on the calendar has been published yet.
-                    This fills up as they come online — check back.
+                    Events come from Lagos venues on Gidi Connect and from public listings
+                    on Eventbrite and Meetup, and nothing is on the calendar right now.
+                    Check back soon.
                   </Text>
                 </>
               )}
