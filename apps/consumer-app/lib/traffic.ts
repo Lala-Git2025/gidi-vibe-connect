@@ -127,6 +127,8 @@ const EMPTY: TrafficData = { fresh: [], earlier: [], all: [], newestAt: null };
 export const useTrafficReports = () => {
   const [data, setData] = useState<TrafficData>(EMPTY);
   const [loading, setLoading] = useState(true);
+  /** The last load failed. Earlier data, if any, is kept on screen. */
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -138,7 +140,8 @@ export const useTrafficReports = () => {
         .order('scraped_at', { ascending: false })
         .limit(80);
 
-      if (error || !rows) return;
+      if (error) throw error;
+      if (!rows) return;
 
       // One row per route: the newest classification wins. The source often
       // re-posts the same route through the day.
@@ -160,14 +163,16 @@ export const useTrafficReports = () => {
         all: [...fresh, ...earlier],
         newestAt: latest.length ? Math.max(...latest.map(reportedAt)) : null,
       });
+      setFailed(false);
     } catch (err) {
       console.log('Traffic fetch error:', err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  return { ...data, loading, load };
+  return { ...data, loading, failed, load };
 };
 
 // ── Live routes (Google Routes API) ─────────────────────────────────────────
@@ -326,11 +331,14 @@ export const trafficHeader = (
 export const useLiveRoutes = () => {
   const [routes, setRoutes] = useState<LiveRoute[]>([]);
   const [loading, setLoading] = useState(true);
+  /** The last load failed. Earlier routes, if any, are kept on screen. */
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const { data, error } = await supabase.from('traffic_live_routes').select('*');
-      if (error || !data) return;
+      if (error) throw error;
+      if (!data) return;
 
       // Worst first, then most abnormal, then most delayed — the same
       // severity-first rule as the narrative reports, so the two lists read
@@ -345,12 +353,14 @@ export const useLiveRoutes = () => {
             (extraMinutes(b) ?? 0) - (extraMinutes(a) ?? 0),
         ),
       );
+      setFailed(false);
     } catch (err) {
       console.log('Live routes fetch error:', err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  return { routes, loading, load };
+  return { routes, loading, failed, load };
 };

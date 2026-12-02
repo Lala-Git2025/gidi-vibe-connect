@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
+import { LoadError } from '../components/LoadError';
 import { useFonts, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { type as T, space as S, radius as R, elevation as E, gutter, tracking } from '../theme/tokens';
 import { useTrending, hasRating, type TrendingVenue } from '../lib/trending';
@@ -30,7 +31,7 @@ export default function TrendingScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const styles = getStyles(colors);
-  const { venues, loading, load } = useTrending(30);
+  const { venues, loading, failed, load } = useTrending(30);
   const [refreshing, setRefreshing] = useState(false);
   const [fontsLoaded] = useFonts({ Orbitron_900Black });
 
@@ -132,6 +133,8 @@ export default function TrendingScreen() {
 
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: S.huge }} />
+        ) : venues.length === 0 && failed ? (
+          <LoadError message="Couldn't load featured venues" onRetry={load} />
         ) : venues.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="sparkles-outline" size={44} color={colors.textFaint} />

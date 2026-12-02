@@ -58,7 +58,7 @@ export default function HomeScreen() {
    * missing until someone happened to pull down — indistinguishable from the
    * promotion having failed.
    */
-  const { venues, total, loading: venuesLoading, load: loadVenues } = useTrending(6);
+  const { venues, total, loading: venuesLoading, failed: venuesFailed, load: loadVenues } = useTrending(6);
   useFocusEffect(useCallback(() => { loadVenues(); }, [loadVenues]));
 
   const [fontsLoaded] = useFonts({ Orbitron_700Bold, Orbitron_900Black });
@@ -223,7 +223,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           )}
         </View>
-        <TrendingVenues venues={venues} loading={venuesLoading} />
+        <TrendingVenues venues={venues} loading={venuesLoading} failed={venuesFailed} onRetry={loadVenues} />
       </ScrollView>
     </SafeAreaView>
   );

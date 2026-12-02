@@ -24,6 +24,7 @@ import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-font
 import { useTheme } from '../contexts/ThemeContext';
 import { ensureTermsAccepted } from '../lib/terms';
 import { hasRating } from '../lib/trending';
+import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 
 const { width, height } = Dimensions.get('window');
@@ -526,6 +527,7 @@ export default function ExploreScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedVenue, setSelectedVenue] = useState<Venue | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -621,14 +623,14 @@ export default function ExploreScreen() {
 
       if (error) throw error;
       setVenues((data as unknown as Venue[]) || []);
+      setLoadFailed(false);
     } catch (err) {
       console.error('[Explore] fetch error:', err);
-      // Deliberately empty rather than substituting invented venues. The old
-      // fallback used synthetic ids '1'..'6', so tapping one opened a detail
-      // modal for a venue that doesn't exist and any check-in or review
-      // written against it failed. The same bug was removed from
-      // TrendingVenues in May 2026; this was the last copy of it.
-      setVenues([]);
+      // Never substitute invented venues: the old fallback used synthetic ids
+      // '1'..'6', so tapping one opened a venue that doesn't exist. Keep
+      // whatever loaded last time, and say the load failed rather than
+      // letting an empty list read as "no venues in Lagos".
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -714,7 +716,9 @@ export default function ExploreScreen() {
         <View style={styles.titleSection}>
           <Text style={styles.title}>Explore Lagos</Text>
           <Text style={styles.subtitle}>
-            {venues.length} venues across the city
+            {loadFailed && venues.length === 0
+              ? 'Venues across the city'
+              : `${venues.length} venues across the city`}
           </Text>
         </View>
 
@@ -821,7 +825,12 @@ export default function ExploreScreen() {
             <Text style={styles.venuesCount}>{filteredVenues.length} found</Text>
           </View>
 
-          {filteredVenues.length === 0 ? (
+          {loadFailed && venues.length === 0 ? (
+            <LoadError
+              message="Couldn't load venues"
+              onRetry={() => { setLoading(true); fetchVenues(); }}
+            />
+          ) : filteredVenues.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="search-outline" size={48} color={colors.textSecondary} style={{ marginBottom: 12 }} />
               <Text style={styles.emptyTitle}>No venues found</Text>

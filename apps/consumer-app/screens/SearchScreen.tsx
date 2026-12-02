@@ -14,6 +14,7 @@ import {
   useSearch, useRecentSearches, MIN_QUERY_LENGTH, PER_GROUP,
   type SearchResult, type SearchGroup, type ResultKind,
 } from '../lib/search';
+import { LoadError } from '../components/LoadError';
 
 /**
  * Search across everything the app holds.
@@ -65,7 +66,7 @@ export default function SearchScreen() {
   const [expanded, setExpanded] = useState<ResultKind[]>([]);
   const inputRef = useRef<TextInput>(null);
 
-  const { groups, loading, total } = useSearch(query);
+  const { groups, loading, total, failed, retry } = useSearch(query);
   const { recent, remember, clear } = useRecentSearches();
 
   // Raise the keyboard when arriving at an empty field — the user tapped a
@@ -239,8 +240,20 @@ export default function SearchScreen() {
           </View>
         )}
 
+        {/* ── Couldn't search ─────────────────────────────────────────────
+            A failed source is not "no matches": say so, and offer a retry.
+            With partial results, a one-line note sits above them instead. */}
+        {noMatches && failed && (
+          <LoadError message="Couldn't search right now" onRetry={retry} />
+        )}
+        {typed && !loading && failed && total > 0 && (
+          <View style={styles.section}>
+            <LoadError compact message="Some results couldn't load." onRetry={retry} />
+          </View>
+        )}
+
         {/* ── Nothing found ──────────────────────────────────────────────── */}
-        {noMatches && (
+        {noMatches && !failed && (
           <View style={styles.centred}>
             <Ionicons name="search-outline" size={30} color={colors.textFaint} />
             <Text style={styles.emptyTitle}>No matches for “{query.trim()}”</Text>

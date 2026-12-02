@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '../contexts/ThemeContext';
+import { LoadError } from '../components/LoadError';
 import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { NewsReader } from '../components/NewsReader';
@@ -264,6 +265,7 @@ export default function NewsScreen() {
 
   const [news, setNews]                 = useState<NewsItem[]>([]);
   const [loading, setLoading]           = useState(true);
+  const [loadFailed, setLoadFailed]     = useState(false);
   const [refreshing, setRefreshing]     = useState(false);
   const [activeCategory, setActiveCategory] = useState('All');
   const [lastUpdated, setLastUpdated]   = useState<Date | null>(null);
@@ -309,7 +311,9 @@ export default function NewsScreen() {
 
       if (error) {
         console.error('[News] fetch error:', error);
-        // Keep existing news on error rather than clearing
+        // Keep existing news on error rather than clearing; with none, the
+        // screen shows the error instead of "nothing new".
+        setLoadFailed(true);
         return;
       }
 
@@ -331,8 +335,10 @@ export default function NewsScreen() {
       const deduped = deduplicateNews(curated).slice(0, 80);
       setNews(deduped);
       setLastUpdated(new Date());
+      setLoadFailed(false);
     } catch (err) {
       console.error('[News] unexpected error:', err);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -511,6 +517,8 @@ export default function NewsScreen() {
 
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
+        ) : news.length === 0 && loadFailed ? (
+          <LoadError message="Couldn't load the news" onRetry={() => fetchNews()} />
         ) : filtered.length === 0 ? (
           /* ── Empty state ── */
           <View style={styles.emptyState}>

@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
+import { LoadError } from '../components/LoadError';
 import { useFonts, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { type as T, space as S, gutter, tracking } from '../theme/tokens';
 import { TrafficRow } from '../components/TrafficRow';
@@ -29,8 +30,8 @@ export default function TrafficScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const styles = getStyles(colors);
-  const { fresh, earlier, all, newestAt, loading: reportsLoading, load: loadReports } = useTrafficReports();
-  const { routes, loading: liveLoading, load: loadLive } = useLiveRoutes();
+  const { fresh, earlier, all, newestAt, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
+  const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
   const [refreshing, setRefreshing] = useState(false);
 
   const [fontsLoaded] = useFonts({ Orbitron_900Black });
@@ -100,6 +101,8 @@ export default function TrafficScreen() {
 
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: S.huge }} />
+        ) : nothing && (reportsFailed || liveFailed) ? (
+          <LoadError message="Couldn't load traffic" onRetry={load} />
         ) : nothing ? (
           <View style={styles.empty}>
             <Ionicons name="car-outline" size={44} color={colors.textFaint} />

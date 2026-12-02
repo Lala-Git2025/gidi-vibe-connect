@@ -118,7 +118,7 @@ export const fetchTrending = async (limit: number): Promise<TrendingResult> => {
 
   // Rule 3. Same filter, base table — a paid placement should not vanish
   // because the materialized view is mid-rebuild.
-  const { data: direct, count: directCount } = await supabase
+  const { data: direct, count: directCount, error: directError } = await supabase
     .from('venues')
     .select(FALLBACK_COLUMNS, { count: 'exact' })
     .eq('is_promoted', true)
@@ -126,6 +126,9 @@ export const fetchTrending = async (limit: number): Promise<TrendingResult> => {
     .order('rating', { ascending: false })
     .limit(limit);
 
+  // Both reads failed: that is an error for the caller to show, not an empty
+  // rail, which would read as "nothing is featured".
+  if (directError) throw directError;
   if (!direct) return EMPTY;
   return { venues: dedupe(direct as unknown as TrendingVenue[]), total: directCount ?? direct.length };
 };
@@ -133,16 +136,20 @@ export const fetchTrending = async (limit: number): Promise<TrendingResult> => {
 export const useTrending = (limit: number) => {
   const [result, setResult] = useState<TrendingResult>(EMPTY);
   const [loading, setLoading] = useState(true);
+  /** The last load failed. Earlier results, if any, are kept. */
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setResult(await fetchTrending(limit));
+      setFailed(false);
     } catch (err) {
       console.log('trending fetch error:', err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   }, [limit]);
 
-  return { ...result, loading, load };
+  return { ...result, loading, failed, load };
 };
