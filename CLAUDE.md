@@ -124,7 +124,7 @@ Consumer app trending venue cards display at 280×320 px. Images should be at le
 - Supabase Auth with email/password
 - Guest mode supported (limited features)
 - Profile auto-created via `handle_new_user` trigger
-- Password reset via email (requires SMTP setup — not yet configured)
+- Password reset via email: Supabase Auth sends through Resend SMTP from `support@gidiconnect.com` (set up 2026-12-02); the link lands on `www.gidiconnect.com/reset-password` (apps/landing), which must stay in Auth → Redirect URLs. Inbound mail to `support@`/`business@` is Cloudflare Email Routing.
 - Business portal: `BusinessAuthContext` handles sign in/up, subscription, profile, verification
 
 ## Theming (Consumer App)
@@ -486,7 +486,7 @@ SELECT cron.schedule('refresh-trending-venues', '*/5 * * * *', 'SELECT refresh_t
 
 ## Known Issues / TODOs
 
-- [ ] SMTP not configured — password reset emails won't send
+- [x] SMTP configured via Resend (2026-12-02); password reset verified end to end
 - [ ] `get-traffic` Edge Function not deployed — TrafficAlert uses mock data (`TOMTOM_API_KEY` not set)
 - [ ] `expo-video` requires native build — cannot use Expo Go QR scanning
 - [ ] Stories `social-media` bucket RLS may need review for public read access
