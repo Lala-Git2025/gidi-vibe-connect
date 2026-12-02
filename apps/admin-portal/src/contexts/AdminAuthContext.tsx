@@ -6,6 +6,11 @@ import { identifyUser } from '../lib/sentry';
 
 export type UserRole = 'Consumer' | 'Business Owner' | 'Content Creator' | 'Admin' | 'Super Admin';
 
+// Named, not '*': anon and authenticated may read only these profile columns
+// (phone and location are not granted, migration lock_profile_private_columns),
+// and select('*') would then fail outright.
+const PROFILE_COLUMNS = 'id, user_id, full_name, avatar_url, bio, role, username, created_at, updated_at';
+
 export interface Profile {
   id: string;
   user_id: string;
@@ -120,7 +125,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       // Wrapped so a stalled connection can't leave this pending forever —
       // that strands profileFetching and spins the layout indefinitely.
       const { data, error } = await withTimeout(
-        supabase.from('profiles').select('*').eq('user_id', userId).maybeSingle(),
+        supabase.from('profiles').select(PROFILE_COLUMNS).eq('user_id', userId).maybeSingle(),
         'admin profile',
       );
 

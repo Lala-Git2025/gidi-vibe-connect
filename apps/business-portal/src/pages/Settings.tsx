@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { User, Lock, Bell, Trash2, Save, Eye, EyeOff } from 'lucide-react';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
 import { supabase } from '../lib/supabase';
@@ -11,7 +11,9 @@ export default function Settings() {
 
   // Profile form
   const [fullName, setFullName] = useState(profile?.full_name || '');
-  const [phone, setPhone] = useState(profile?.phone || '');
+  // The phone lives on business_profiles, which only its owner (and admins)
+  // can read. It used to be written to profiles, which anyone could read.
+  const [phone, setPhone] = useState('');
   const [bio, setBio] = useState(profile?.bio || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
@@ -27,6 +29,20 @@ export default function Settings() {
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [eventReminders, setEventReminders] = useState(true);
 
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    supabase
+      .from('business_profiles')
+      .select('business_phone')
+      .eq('user_id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data?.business_phone) setPhone(data.business_phone);
+      });
+    return () => { cancelled = true; };
+  }, [user]);
+
   const handleSaveProfile = async () => {
     if (!user) return;
     setSavingProfile(true);
@@ -36,13 +52,19 @@ export default function Settings() {
         .from('profiles')
         .update({
           full_name: fullName.trim(),
-          phone: phone.trim() || null,
           bio: bio.trim() || null,
           updated_at: new Date().toISOString(),
         })
         .eq('user_id', user.id);
 
       if (error) throw error;
+
+      const { error: phoneError } = await supabase
+        .from('business_profiles')
+        .update({ business_phone: phone.trim() || null })
+        .eq('user_id', user.id);
+
+      if (phoneError) throw phoneError;
       setProfileMsg('Profile updated successfully.');
     } catch (err: any) {
       setProfileMsg(`Error: ${err.message}`);
