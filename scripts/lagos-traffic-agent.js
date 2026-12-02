@@ -54,6 +54,7 @@ import {
   BODY_MAX_CHARS,
   MIN_CONFIDENCE,
   isTrafficTitle,
+  brokenListingMessage,
   normalisePublishedAt,
   classify,
   buildReportRow,
@@ -88,10 +89,17 @@ const HEADERS = HTTP_HEADERS;
 // ── Scraping ────────────────────────────────────────────────────────────
 
 async function fetchListing() {
-  const { data: html } = await axios.get(SOURCE_URL, { headers: HEADERS, timeout: 20000 });
-  const $ = cheerio.load(html);
+  const res = await axios.get(SOURCE_URL, { headers: HEADERS, timeout: 20000 });
+  const $ = cheerio.load(res.data);
   const posts = [];
   const candidates = $(LISTING_LINK_SELECTOR).toArray();
+  if (candidates.length === 0) {
+    // Fails the run (exit 1) rather than reporting "nothing to do".
+    throw new Error(brokenListingMessage({
+      pageTitle: $('title').first().text(),
+      servedFrom: res.request?.res?.responseUrl ?? SOURCE_URL,
+    }));
+  }
   for (const el of candidates) {
     const a = $(el);
     const url = a.attr('href');

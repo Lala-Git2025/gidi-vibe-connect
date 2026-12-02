@@ -20,6 +20,7 @@ import { EditingPost } from '../components/CreatePostModal';
 import { useCreatePostModal } from '../contexts/CreatePostModalContext';
 import { PollCard } from '../components/PollCard';
 import { COMMUNITY_ICON_MAP } from '../constants/communityIcons';
+import { ensureTermsAccepted } from '../lib/terms';
 import { SocialDrawer, DrawerView } from '../components/SocialDrawer';
 import {
   FeedLane,
@@ -811,6 +812,7 @@ export default function SocialScreen() {
         Alert.alert('Authentication Required', 'Please sign in to create a community');
         return;
       }
+      if (!(await ensureTermsAccepted(user.id))) return;
 
       const { error } = await supabase.from('communities').insert({
         name: newCommunityName.trim(),
@@ -1227,6 +1229,7 @@ export default function SocialScreen() {
       Alert.alert('Sign In Required', 'Please sign in to comment.');
       return;
     }
+    if (!(await ensureTermsAccepted(currentUserId))) return;
 
     setSubmittingComment(true);
     const content = newComment.trim();

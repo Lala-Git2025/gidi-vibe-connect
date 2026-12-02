@@ -83,14 +83,19 @@ export async function pickMedia(options: PickOptions): Promise<PickedAsset | nul
   try {
     // Only ask for what this source actually uses. Requesting camera access to
     // open the photo library is what makes permission prompts feel arbitrary.
-    const permission =
-      source === 'camera'
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    // Android's library is the system photo picker, which needs no permission;
+    // app.json blocks READ_MEDIA_* (Play's photo and video policy), so asking
+    // for library access there would always come back denied.
+    if (source === 'camera' || Platform.OS !== 'android') {
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
-    if (permission.status !== 'granted') {
-      denied(source);
-      return null;
+      if (permission.status !== 'granted') {
+        denied(source);
+        return null;
+      }
     }
 
     // In-app crop stays iOS-only. On some Android builds (Samsung especially)

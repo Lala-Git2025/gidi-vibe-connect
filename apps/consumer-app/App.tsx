@@ -67,6 +67,10 @@ function AppNavigator() {
       onReady={() => navigationIntegration?.registerNavigationContainer(navigationRef)}
     >
       <Tab.Navigator
+        // Each screen gets its own boundary, so a render error in one screen
+        // shows the fallback there and leaves the tab bar and the other
+        // screens working. The root boundary still catches anything outside.
+        screenLayout={({ children }) => <ErrorBoundary>{children}</ErrorBoundary>}
         tabBar={(props) => {
           // Polished V2 tab bar: floating capsule, gold-filled active pill,
           // glass blur emulated by darker translucent fill.

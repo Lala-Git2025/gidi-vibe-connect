@@ -22,6 +22,8 @@ import { trackVenueEvent } from '../lib/analytics';
 import { VenueOffers } from '../components/VenueOffers';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { useTheme } from '../contexts/ThemeContext';
+import { ensureTermsAccepted } from '../lib/terms';
+import { hasRating } from '../lib/trending';
 import { Ionicons } from '@expo/vector-icons';
 
 const { width, height } = Dimensions.get('window');
@@ -43,7 +45,8 @@ interface Venue {
   price_range?: string | null;
   features?: string[] | null;
   is_verified: boolean;
-  rating: number;
+  /** 0 or null when nobody has rated it yet; render through hasRating(). */
+  rating: number | null;
 }
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -224,6 +227,7 @@ function VenueDetailModal({
       return;
     }
     if (submittingReview) return;
+    if (!(await ensureTermsAccepted(uid))) return;
     setSubmittingReview(true);
     try {
       const { error } = await supabase
@@ -308,8 +312,16 @@ function VenueDetailModal({
 
             {/* Rating + price */}
             <View style={modalStyles.metaRow}>
-              <Text style={modalStyles.stars}>{renderStars(venue.rating)}</Text>
-              <Text style={modalStyles.ratingNum}>{venue.rating.toFixed(1)}</Text>
+              {hasRating(venue) ? (
+                <>
+                  <Text style={modalStyles.stars}>{renderStars(venue.rating!)}</Text>
+                  <Text style={modalStyles.ratingNum}>{venue.rating!.toFixed(1)}</Text>
+                </>
+              ) : (
+                <Text style={[modalStyles.ratingNum, { color: colors.textSecondary, fontWeight: '500' }]}>
+                  No ratings yet
+                </Text>
+              )}
               {venue.price_range && (
                 <View style={[
                   modalStyles.pricePill,
@@ -605,7 +617,7 @@ export default function ExploreScreen() {
           'website_url, instagram_url, opening_hours, price_range, ' +
           'features, is_verified, rating'
         )
-        .order('rating', { ascending: false });
+        .order('rating', { ascending: false, nullsFirst: false });
 
       if (error) throw error;
       setVenues((data as unknown as Venue[]) || []);
@@ -861,11 +873,15 @@ export default function ExploreScreen() {
                         <Text style={styles.locationText} numberOfLines={1}>{venue.location}</Text>
                       </View>
                       <View style={styles.venueMetaRow}>
-                        <Ionicons name="star" size={11} color="#f59e0b" style={{ marginRight: 3 }} />
-                        <Text style={styles.ratingText}>{venue.rating.toFixed(1)}</Text>
+                        {hasRating(venue) && (
+                          <>
+                            <Ionicons name="star" size={11} color="#f59e0b" style={{ marginRight: 3 }} />
+                            <Text style={styles.ratingText}>{venue.rating!.toFixed(1)}</Text>
+                          </>
+                        )}
                         {venue.price_range && (
                           <Text style={[styles.priceRange, { color: colors.textSecondary }]}>
-                            · {venue.price_range}
+                            {hasRating(venue) ? '· ' : ''}{venue.price_range}
                           </Text>
                         )}
                       </View>
