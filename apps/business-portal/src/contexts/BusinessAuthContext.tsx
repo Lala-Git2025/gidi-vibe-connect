@@ -11,6 +11,11 @@ import {
   BusinessAuthContextType,
 } from '../types/business';
 
+// Named, not '*': anon and authenticated may read only these profile columns
+// (phone and location are not granted, migration lock_profile_private_columns),
+// and select('*') would then fail outright.
+const PROFILE_COLUMNS = 'id, user_id, full_name, avatar_url, bio, role, username, created_at, updated_at';
+
 const BusinessAuthContext = createContext<BusinessAuthContextType | undefined>(undefined);
 
 export function BusinessAuthProvider({ children }: { children: ReactNode }) {
@@ -117,14 +122,14 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
       // wrapped so a stalled connection can't leave this function pending
       // forever — that is what strands profileFetching and spins the layout.
       let { data: profileData, error: profileErr } = await withTimeout(
-        supabase.from('profiles').select('*').eq('user_id', userId).maybeSingle(),
+        supabase.from('profiles').select(PROFILE_COLUMNS).eq('user_id', userId).maybeSingle(),
         'profile',
       );
 
       if (profileErr || !profileData) {
         await new Promise(r => setTimeout(r, 800));
         ({ data: profileData, error: profileErr } = await withTimeout(
-          supabase.from('profiles').select('*').eq('user_id', userId).maybeSingle(),
+          supabase.from('profiles').select(PROFILE_COLUMNS).eq('user_id', userId).maybeSingle(),
           'profile retry',
         ));
       }

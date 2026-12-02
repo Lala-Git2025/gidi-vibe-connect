@@ -1,13 +1,20 @@
 // delete-account — permanently delete a user's account.
 //
 // - Verifies the caller's JWT.
-// - Best-effort cleanup of storage objects in the user's folder
-//   across the `avatars`, `social-media`, and `stories` buckets.
+// - Unlinks any venues the user owns. venues.owner_id references
+//   profiles(user_id) with no ON DELETE action, so for a venue owner the
+//   cascade below used to fail, after their files had already been deleted
+//   (SEC-06). The venues stay listed, unowned, like discovered venues.
 // - Calls `auth.admin.deleteUser` — this cascades through DB rows that
 //   reference auth.users via ON DELETE CASCADE FKs (profiles → all
 //   downstream tables: posts, comments, likes, follows, check_ins,
 //   reviews, RSVPs, stories, story_views, community_members,
-//   business_profiles, admin_profiles, user_stats, etc.).
+//   business_profiles, admin_profiles, user_stats, etc.). If it fails, the
+//   venues are re-linked and nothing else has been touched.
+// - Only then, best-effort cleanup of storage objects in the user's folder
+//   across the `avatars`, `social-media`, and `stories` buckets. Anything
+//   missed is removed by the daily media-cleanup job, since no row refers
+//   to it any more.
 //
 // Required Supabase secrets:
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
@@ -106,30 +113,47 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ── 2. Storage cleanup (best-effort, non-fatal) ────────────────────
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
-    const storageResult = await deleteUserStorage(supabaseAdmin, user.id);
+    const failed = (detail: string) =>
+      new Response(JSON.stringify({ error: 'Failed to delete account', detail }), {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+
+    // ── 2. Unlink owned venues, the one FK that blocks the cascade ─────
+    const { data: owned, error: ownedErr } = await supabaseAdmin
+      .from('venues')
+      .select('id')
+      .eq('owner_id', user.id);
+    if (ownedErr) return failed(`venues: ${ownedErr.message}`);
+    const venueIds = (owned ?? []).map((v: { id: string }) => v.id);
+
+    if (venueIds.length > 0) {
+      const { error: unlinkErr } = await supabaseAdmin
+        .from('venues')
+        .update({ owner_id: null })
+        .in('id', venueIds);
+      if (unlinkErr) return failed(`venues: ${unlinkErr.message}`);
+    }
 
     // ── 3. Delete the auth user — triggers DB cascade ──────────────────
     const { error: deleteErr } = await supabaseAdmin.auth.admin.deleteUser(user.id);
     if (deleteErr) {
-      return new Response(
-        JSON.stringify({
-          error: 'Failed to delete account',
-          detail: deleteErr.message,
-          storage: storageResult,
-        }),
-        {
-          status: 500,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        },
-      );
+      // Put the account back as it was: nothing else has been touched yet.
+      if (venueIds.length > 0) {
+        await supabaseAdmin.from('venues').update({ owner_id: user.id }).in('id', venueIds);
+      }
+      return failed(deleteErr.message);
     }
+
+    // ── 4. Storage cleanup (best-effort, after the account is gone) ────
+    const storageResult = await deleteUserStorage(supabaseAdmin, user.id);
 
     return new Response(
       JSON.stringify({
         success: true,
         user_id: user.id,
+        venues_unlinked: venueIds.length,
         storage_files_deleted: storageResult.deleted,
         storage_errors: storageResult.errors,
       }),

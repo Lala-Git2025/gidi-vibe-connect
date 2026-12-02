@@ -197,6 +197,10 @@ const searchEvents = async (q: string): Promise<SearchResult[]> => {
   const { data, error } = await supabase
     .from('events')
     .select('id, title, venue_name, location, start_date, category')
+    // Same filter as EventsScreen. RLS now hides unpublished rows from
+    // everyone but their organiser, and an organiser searching should still
+    // see only what the public sees.
+    .eq('is_published', true)
     .eq('is_active', true)
     .gte('start_date', windowStart)
     .or(

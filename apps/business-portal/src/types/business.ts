@@ -11,8 +11,6 @@ export interface Profile {
   avatar_url: string | null;
   bio: string | null;
   role: UserRole;
-  phone: string | null;
-  location: string | null;
   username: string | null;
   created_at: string;
   updated_at: string;
