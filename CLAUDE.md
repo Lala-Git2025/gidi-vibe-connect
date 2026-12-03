@@ -103,10 +103,17 @@ gidi-vibe-connect/
 - **trending_venues** — Time-decayed hot score. Promoted venues score 999999. Score formula: `(checkins_24h × 10 + checkins_7d × 3 + live_rating × 20) / (hours_since_last_activity + 2)^1.5`
 
 ### Storage Buckets
-- **avatars** - Profile pictures
-- **social-media** - Post images and story media
-- **venue-photos** - Business portal venue photos
-- **event-images** - Event banners
+- **avatars** - Profile pictures (public)
+- **social-media** - Post images (**private**)
+- **stories** - Story images and videos (**private**)
+- **venue-photos** - Business portal venue photos (public)
+- **event-images** - Event banners (public)
+
+**Post and story media are private (audit SEC-04, migrations `20261203043231` + `20261203044007`).** A file in `social-media` or `stories` is readable only by its owner, an admin, or someone who can see a post or story that uses it: the storage read policies query `social_posts` / `stories` under the caller's own RLS, so audience, private accounts, blocks, hidden posts and story expiry all apply to the file. Files are served only through short-lived **signed URLs**.
+- **Never render `media_urls` or `stories.image_url` directly.** Pass them through [lib/media.ts](apps/consumer-app/lib/media.ts) (`useMediaUrl` in components, `resolveMediaUrl` elsewhere), which batches and caches signed URLs and returns other buckets' URLs unchanged. A plain public link to these buckets answers 400 "Bucket not found".
+- Rows still store the public-style URL as the file's identifier: `orphaned_media()` and media-cleanup match on it, and uploads keep calling `getPublicUrl`.
+- The policy names still say "public" (renaming a policy on `storage.objects` needs the storage admin): `"Public can view post images"` and `"Anyone can view story images"` are the visibility rules above.
+- Cloudflare caches public responses for up to an hour, so a file fetched by its public link before a bucket went private can still be served from cache until that expires.
 
 ## Image Upload Guidelines (Venue Photos)
 
@@ -499,4 +506,3 @@ SELECT cron.schedule('refresh-trending-venues', '*/5 * * * *', 'SELECT refresh_t
 
 - [x] SMTP configured via Resend (2026-12-02); password reset verified end to end
 - [ ] `expo-video` requires native build — cannot use Expo Go QR scanning
-- [ ] Stories `social-media` bucket RLS may need review for public read access
