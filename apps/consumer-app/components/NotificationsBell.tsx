@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../config/supabase';
 import { useAuthKey } from '../lib/authUser';
 import { useTheme } from '../contexts/ThemeContext';
@@ -200,6 +200,9 @@ const Bell = () => {
       </TouchableOpacity>
 
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
+        {/* Its own provider: SafeAreaView inside a Modal can't reach the app's,
+            and without one the close button sat under the status bar. */}
+        <SafeAreaProvider>
         <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
           <View style={styles.sheetHeader}>
             <TouchableOpacity onPress={() => setOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -251,6 +254,7 @@ const Bell = () => {
             </ScrollView>
           )}
         </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     </>
   );
