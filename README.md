@@ -115,7 +115,7 @@ gidi-vibe-connect/
 | Database | Supabase (PostgreSQL) |
 | Auth | Supabase Auth (email/password) |
 | Storage | Supabase Storage (avatars, social-media, venue-photos, event-images) |
-| Edge Functions | create-venue, delete-account, get-traffic |
+| Edge Functions | create-venue, delete-account, live-traffic, lagos-traffic, media-cleanup, agent-runner |
 | News automation | GitHub Actions (every hour) + macOS launchd (every 3h) |
 
 ---
@@ -332,7 +332,6 @@ SELECT cron.schedule('refresh-trending-venues', '*/5 * * * *', 'SELECT refresh_t
 
 ### Known Issues
 - [ ] SMTP not configured — password reset emails won't send
-- [ ] `get-traffic` Edge Function not deployed (TrafficAlert uses mock data)
 - [ ] `expo-video` requires native build — Expo Go QR not supported
 - [ ] No client-side image resolution validation on venue photo uploads (recommended: 1200×800 minimum)
 - [ ] Hardcoded localhost cross-portal links: [apps/admin-portal/src/components/layout/AdminLayout.tsx:42](apps/admin-portal/src/components/layout/AdminLayout.tsx#L42) and [apps/business-portal/src/components/layout/DashboardLayout.tsx:45](apps/business-portal/src/components/layout/DashboardLayout.tsx#L45) — should become env vars or production URLs
