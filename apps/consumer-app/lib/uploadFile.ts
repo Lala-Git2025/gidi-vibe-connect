@@ -35,7 +35,7 @@
  */
 
 import * as FileSystem from 'expo-file-system/legacy';
-import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../config/supabase';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabase } from '../config/supabase';
 
 /**
  * Canonical MIME per extension. Deliberately limited to what the media buckets
@@ -268,7 +268,7 @@ export async function uploadMedia(options: UploadMediaOptions): Promise<Uploaded
     uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     headers: {
       Authorization: `Bearer ${session.access_token}`,
-      apikey: SUPABASE_ANON_KEY,
+      apikey: SUPABASE_PUBLISHABLE_KEY,
       'Content-Type': contentType,
       'x-upsert': 'false',
       // supabase-js takes `cacheControl: '3600'` and sends this; the raw

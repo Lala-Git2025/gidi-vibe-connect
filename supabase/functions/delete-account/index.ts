@@ -17,13 +17,14 @@
 //   to it any more.
 //
 // Required Supabase secrets:
-//   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+//   SUPABASE_URL plus the publishable and secret keys (see _shared/keys.ts)
 //
 // Invoked from:
 //   - apps/consumer-app/screens/ProfileScreen.tsx (handleDeleteAccount)
 //   - apps/business-portal/src/pages/Settings.tsx (handleDeleteAccount)
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { publishableKey, secretKey } from '../_shared/keys.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -91,8 +92,8 @@ Deno.serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const anonKey = publishableKey();
+    const serviceRoleKey = secretKey();
 
     if (!supabaseUrl || !anonKey || !serviceRoleKey) {
       return new Response(JSON.stringify({ error: 'Server misconfigured' }), {

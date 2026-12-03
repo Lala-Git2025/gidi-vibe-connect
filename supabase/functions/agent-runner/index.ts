@@ -6,14 +6,15 @@
 // Callers (verify_jwt is off so pg_net and webhooks can reach it, so the
 // function checks for itself, before anything else runs):
 //   - pg_cron / pg_net:   x-cron-secret: <TRAFFIC_CRON_SECRET>
-//   - Database Webhooks:  Authorization: Bearer <service-role key>
+//   - Database Webhooks:  apikey: <a secret key> (new sb_secret_ keys), or
+//                         Authorization: Bearer <legacy service-role key>
 //   - an admin, by hand:  Authorization: Bearer <their access token>, and the
 //                         profile's role must be Admin or Super Admin
 // Anyone else gets 401. Without this, any stranger could spend the Anthropic
 // budget and hand an agent whatever "input" they liked (audit SEC-11).
 //
 // Required Supabase secrets:
-//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY
+//   SUPABASE_URL, ANTHROPIC_API_KEY; the secret key comes from _shared/keys.ts
 //
 // Flow:
 //   1. Check global kill switch + per-agent enable flag
@@ -31,6 +32,7 @@ import {
   type ToolName,
 } from '../_shared/tools.ts';
 import { calcCostUsd } from '../_shared/cost.ts';
+import { acceptedSecretKeys } from '../_shared/keys.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -74,8 +76,12 @@ async function authorize(req: Request, supabase: ReturnType<typeof adminClient>)
 
   const auth = req.headers.get('authorization') ?? '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  // sb_secret_ keys are not JWTs, so a webhook sends them as `apikey`; the
+  // legacy service_role key arrives as a Bearer token.
+  const apikey = req.headers.get('apikey')?.trim() ?? '';
+  const secrets = acceptedSecretKeys();
+  if (secrets.some((k) => sameSecret(apikey, k) || sameSecret(token, k))) return 'service';
   if (!token) return null;
-  if (sameSecret(token, env('SUPABASE_SERVICE_ROLE_KEY'))) return 'service';
 
   // Otherwise it must be a signed-in admin's access token.
   const { data: userData, error: userErr } = await supabase.auth.getUser(token);

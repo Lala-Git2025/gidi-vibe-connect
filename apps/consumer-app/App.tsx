@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Text, View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text, View, TouchableOpacity, StyleSheet, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -21,6 +21,8 @@ import TrafficScreen from './screens/TrafficScreen';
 import SearchScreen from './screens/SearchScreen';
 import TrendingScreen from './screens/TrendingScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { UpdateRequired } from './components/UpdateRequired';
+import { checkForRequiredUpdate, type UpdateCheck } from './lib/appVersion';
 import { ThemeProvider, useTheme, polished } from './contexts/ThemeContext';
 import { CreatePostModalProvider } from './contexts/CreatePostModalContext';
 import { StoryCreatorProvider } from './contexts/StoryCreatorContext';
@@ -298,16 +300,49 @@ const tabStyles = StyleSheet.create({
   },
 });
 
+/**
+ * Replaces the app with an update prompt when this build is below the minimum
+ * version an admin has set (lib/appVersion.ts). The app renders straight away
+ * and the check runs alongside it, so a slow network never delays launch. It
+ * runs again whenever the app returns to the foreground, because people leave
+ * an app open for days.
+ */
+function UpdateGate({ children }: { children: ReactNode }) {
+  const [check, setCheck] = useState<UpdateCheck>({ required: false });
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = () => {
+      checkForRequiredUpdate().then((result) => {
+        if (!cancelled) setCheck(result);
+      });
+    };
+    run();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') run();
+    });
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, []);
+
+  if (check.required) return <UpdateRequired storeUrl={check.storeUrl} message={check.message} />;
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <SafeAreaProvider>
         <ThemeProvider>
-          <CreatePostModalProvider>
-            <StoryCreatorProvider>
-              <AppNavigator />
-            </StoryCreatorProvider>
-          </CreatePostModalProvider>
+          <UpdateGate>
+            <CreatePostModalProvider>
+              <StoryCreatorProvider>
+                <AppNavigator />
+              </StoryCreatorProvider>
+            </CreatePostModalProvider>
+          </UpdateGate>
         </ThemeProvider>
       </SafeAreaProvider>
     </ErrorBoundary>

@@ -9,6 +9,7 @@
 // (account deletion, role changes, money) MUST go through `queue_proposal`.
 
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { secretKey } from './keys.ts';
 
 export type ToolDefinition = {
   name: string;
@@ -270,7 +271,7 @@ export async function executeTool(
 
 export function adminClient(): SupabaseClient {
   const url = Deno.env.get('SUPABASE_URL');
-  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !key) throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
+  const key = secretKey();
+  if (!url || !key) throw new Error('Missing SUPABASE_URL or secret key (SUPABASE_SECRET_KEYS default, or legacy SUPABASE_SERVICE_ROLE_KEY)');
   return createClient(url, key);
 }
