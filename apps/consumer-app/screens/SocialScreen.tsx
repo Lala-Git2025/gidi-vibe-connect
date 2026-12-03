@@ -12,6 +12,7 @@ import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/nativ
 import { useTheme, polished } from '../contexts/ThemeContext';
 import { NotificationsBell } from '../components/NotificationsBell';
 import { supabase } from '../config/supabase';
+import { resolveMediaUrl, useMediaUrl } from '../lib/media';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -172,12 +173,18 @@ interface PeopleProfile {
 }
 
 // Collapses to nothing if the remote image fails to load
+// Post media is private (lib/media.ts): the stored URL is swapped for a signed
+// one, and a viewer who may not see the file gets nothing rather than a
+// broken frame.
 function PostImage({ uri, style }: { uri: string; style: any }) {
+  const { colors } = useTheme();
+  const src = useMediaUrl(uri);
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (failed || src === null) return null;
+  if (src === undefined) return <View style={[style, { backgroundColor: colors.cardBackground }]} />;
   return (
     <Image
-      source={{ uri }}
+      source={{ uri: src }}
       style={style}
       resizeMode="cover"
       onError={() => setFailed(true)}
@@ -1166,8 +1173,15 @@ export default function SocialScreen() {
         return;
       }
 
-      const url = post.media_urls![0];
-      const ext = (url.split('.').pop()?.split('?')[0] || 'jpg').toLowerCase();
+      const stored = post.media_urls![0];
+      // The file is private; download it through a signed URL. If it can't be
+      // signed (deleted, or no longer visible), share the text alone.
+      const url = await resolveMediaUrl(stored);
+      if (!url) {
+        await Share.share({ message, title: 'Post from Gidi Connect' });
+        return;
+      }
+      const ext = (stored.split('.').pop()?.split('?')[0] || 'jpg').toLowerCase();
       const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) ? ext : 'jpg';
       const filename = `gidi-share-${post.id}.${safeExt}`;
       const mimeType = safeExt === 'png' ? 'image/png'

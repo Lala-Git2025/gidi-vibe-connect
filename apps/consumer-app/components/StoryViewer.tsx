@@ -23,6 +23,7 @@ try {
   // expo-video not available (Expo Go) — video stories will show as images
 }
 import { FILTER_OVERLAY_MAP } from './StoryEditor';
+import { useMediaUrl } from '../lib/media';
 import { Ionicons } from '@expo/vector-icons';
 
 interface StoryItem {
@@ -93,10 +94,14 @@ export const StoryViewer = ({
   });
   const filterColor = FILTER_OVERLAY_MAP[currentStory?.filter_effect ?? 'none'] ?? 'transparent';
 
+  // Story media is private (lib/media.ts). The stored URL still decides
+  // image-or-video above; what loads is the signed URL.
+  const mediaUri = useMediaUrl(currentStory?.image_url);
+
   // expo-video player — only available in native builds, not Expo Go
   const videoPlayer = useVideoPlayer
     ? useVideoPlayer(
-        isVideo ? { uri: currentStory?.image_url ?? '' } : null,
+        isVideo && mediaUri ? { uri: mediaUri } : null,
         (player: any) => {
           player.loop = false;
           player.play();
@@ -193,9 +198,11 @@ export const StoryViewer = ({
             contentFit="cover"
             nativeControls={false}
           />
+        ) : !mediaUri ? (
+          <View style={styles.media} />
         ) : (
           <Image
-            source={{ uri: currentStory.image_url }}
+            source={{ uri: mediaUri }}
             style={styles.media}
             resizeMode="cover"
             onError={(e) => console.error('[StoryViewer] Image load error:', e.nativeEvent.error, 'URL:', currentStory.image_url)}

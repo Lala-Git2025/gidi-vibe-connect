@@ -18,6 +18,7 @@ import {
   uploadMedia,
 } from '../lib/uploadFile';
 import { supabase } from '../config/supabase';
+import { useMediaUrl } from '../lib/media';
 import { pickMedia } from '../lib/mediaCapture';
 import { useTheme } from '../contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
@@ -101,6 +102,9 @@ export const CreatePostModal = ({
   const [postLocation, setPostLocation] = useState('');
   const [selectedCommunity, setSelectedCommunity] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  // An existing post's photo is private and needs a signed URL to preview; a
+  // newly picked one is a local file:// URI and comes back unchanged.
+  const previewUri = useMediaUrl(selectedImage);
   const [submitting, setSubmitting] = useState(false);
   const [communities, setCommunities] = useState<Community[]>([]);
 
@@ -630,7 +634,7 @@ export const CreatePostModal = ({
             {selectedImage && (
               <View style={styles.imagePreview}>
                 <Image
-                  source={{ uri: selectedImage }}
+                  source={previewUri ? { uri: previewUri } : undefined}
                   style={styles.imagePreviewThumb}
                   resizeMode="cover"
                 />

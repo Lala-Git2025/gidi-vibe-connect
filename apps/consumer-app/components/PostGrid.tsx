@@ -10,6 +10,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
+import { useMediaUrl } from '../lib/media';
 import { Ionicons } from '@expo/vector-icons';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -31,17 +32,31 @@ interface PostGridProps {
   emptyMessage?: string;
 }
 
+// Post media is private (lib/media.ts): the stored URL is swapped for a signed
+// one, and a viewer who may not see the file gets nothing rather than a
+// broken frame.
 function PostImage({ uri, style }: { uri: string; style: any }) {
+  const { colors } = useTheme();
+  const src = useMediaUrl(uri);
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (failed || src === null) return null;
+  if (src === undefined) return <View style={[style, { backgroundColor: colors.cardBackground }]} />;
   return (
     <Image
-      source={{ uri }}
+      source={{ uri: src }}
       style={style}
       resizeMode="cover"
       onError={() => setFailed(true)}
     />
   );
+}
+
+/** A grid tile's image, signed like the rest of post media. */
+function TileImage({ uri, style }: { uri: string; style: any }) {
+  const { colors } = useTheme();
+  const src = useMediaUrl(uri);
+  if (!src) return <View style={[style, { backgroundColor: colors.cardBackground }]} />;
+  return <Image source={{ uri: src }} style={style} resizeMode="cover" />;
 }
 
 const formatTimeAgo = (dateString: string) => {
@@ -82,11 +97,7 @@ export const PostGrid = ({ posts, emptyMessage = 'No posts yet' }: PostGridProps
               activeOpacity={0.8}
               onPress={() => setSelectedPost(post)}
             >
-              <Image
-                source={{ uri: post.media_urls![0] }}
-                style={styles.tileImage}
-                resizeMode="cover"
-              />
+              <TileImage uri={post.media_urls![0]} style={styles.tileImage} />
               {/* Multi-image indicator */}
               {post.media_urls!.length > 1 && (
                 <View style={styles.multiIndicator}>
