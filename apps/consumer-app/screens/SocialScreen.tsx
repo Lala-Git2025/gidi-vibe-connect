@@ -4,7 +4,7 @@ import {
   ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Platform,
   Image, Animated, Easing, Dimensions, Share,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -2099,9 +2099,20 @@ export default function SocialScreen() {
         transparent={false}
         onRequestClose={() => setViewingProfile(null)}
       >
+        {/* A Modal is its own native window, so SafeAreaView inside it can't reach
+            the app's SafeAreaProvider and pads nothing: the header slid under
+            the status bar, where iOS takes the taps, and the back button by the
+            clock did nothing. Each full-screen Modal needs its own provider. */}
+        <SafeAreaProvider>
         <SafeAreaView style={styles.container}>
           <View style={styles.profileModalHeader}>
-            <TouchableOpacity onPress={() => setViewingProfile(null)} style={styles.profileModalBack}>
+            <TouchableOpacity
+              onPress={() => setViewingProfile(null)}
+              style={styles.profileModalBack}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+            >
               <Ionicons name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -2196,6 +2207,7 @@ export default function SocialScreen() {
             </ScrollView>
           )}
         </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
 
       {/* ── Comments Modal ─────────────────────────────────────────── */}

@@ -155,6 +155,7 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 - Functional components with hooks
 - Use `useFocusEffect` for data refresh on screen focus
 - Use `useSafeAreaInsets` for bottom padding (not `Platform.OS` checks)
+- **A full-screen `Modal` needs its own `<SafeAreaProvider>`** around a `SafeAreaView`: a Modal is a separate native window, so `SafeAreaView` inside it can't reach the app's provider and pads nothing. The header then sits under the status bar, where iOS swallows taps (the profile screen's back arrow did exactly this, 2026-12-03). Bottom sheets that stop short of the top don't need it.
 - Business portal data fetching via `@tanstack/react-query`
 
 ### Error Handling
