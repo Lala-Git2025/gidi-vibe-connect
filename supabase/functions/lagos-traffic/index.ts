@@ -38,6 +38,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.56.0';
+import { secretKey } from '../_shared/keys.ts';
 import { DOMParser, type Element } from 'https://deno.land/x/deno_dom@v0.1.45/deno-dom-wasm.ts';
 import {
   SOURCE_URL,
@@ -87,7 +88,7 @@ serve(async (req: Request) => {
   const cronSecret = env('TRAFFIC_CRON_SECRET');
   const geminiKey = env('GEMINI_API_KEY');
   const supabaseUrl = env('SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = secretKey();
   const model = env('GEMINI_MODEL') ?? DEFAULT_MODEL;
 
   const presented = req.headers.get('x-cron-secret')?.trim() ?? '';
@@ -109,7 +110,7 @@ serve(async (req: Request) => {
   const missing = [
     !geminiKey && 'GEMINI_API_KEY',
     !supabaseUrl && 'SUPABASE_URL',
-    !serviceKey && 'SUPABASE_SERVICE_ROLE_KEY',
+    !serviceKey && 'secret key (SUPABASE_SECRET_KEYS default, or legacy SUPABASE_SERVICE_ROLE_KEY)',
   ].filter(Boolean);
   if (missing.length) {
     return new Response(JSON.stringify({ error: `missing env: ${missing.join(', ')}` }), {

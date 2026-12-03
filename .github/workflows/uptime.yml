@@ -38,7 +38,10 @@ jobs:
         id: probe
         env:
           SUPABASE_URL: https://xvtjcpwkrsoyrhhptdmc.supabase.co
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # The project's publishable key: public by design (it ships in the
+          # app), so it lives here rather than in a repo secret. A repo secret
+          # of the same name still wins, should the key ever change first.
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_KCdfbJ_NGvrbUj78O3KT8Q_JZdL_Fd7' }}
           SIMULATE_FAILURE: ${{ inputs.simulate_failure }}
         run: |
           # Actions runs this under `bash -e`, which would abort at the first
@@ -88,10 +91,11 @@ jobs:
           # everyone who types the address by hand.
           check apex      https://gidiconnect.com/           '30[1278]' 'location: https://www.gidiconnect.com'
 
-          # Supabase: with the anon key we can ask the auth service directly;
-          # without it the gateway answers 401, which still proves it is up.
-          if [ -n "$SUPABASE_ANON_KEY" ]; then
-            check supabase-auth    "$SUPABASE_URL/auth/v1/health" 200 '' -H "apikey: $SUPABASE_ANON_KEY"
+          # Supabase: with the publishable key we can ask the auth service
+          # directly; without one the gateway answers 401, which still proves
+          # it is up.
+          if [ -n "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            check supabase-auth    "$SUPABASE_URL/auth/v1/health" 200 '' -H "apikey: $SUPABASE_PUBLISHABLE_KEY"
           else
             check supabase-gateway "$SUPABASE_URL/auth/v1/health" 401 ''
           fi

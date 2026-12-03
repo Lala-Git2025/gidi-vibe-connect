@@ -7,7 +7,18 @@ import { createClient } from '@supabase/supabase-js';
 // directly — supabase-js has no streaming upload path, so large media has to
 // bypass it. See that file for why.
 export const SUPABASE_URL = 'https://xvtjcpwkrsoyrhhptdmc.supabase.co';
-export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2dGpjcHdrcnNveXJoaHB0ZG1jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU4MzEyNDUsImV4cCI6MjA3MTQwNzI0NX0.F8Qbp8zUNVi0ONWsIxFJcWrRmVIFJuah8tEBf92K160';
+// The project's publishable key. Public by design: it ships inside every app
+// download, anyone can read it out of one, and it grants only what Row Level
+// Security allows. It replaced the legacy JWT `anon` key (audit SEC-01), which
+// Supabase retires at the end of 2026.
+//
+// Set from the EAS environment variable EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+// so changing it is a setting, not a code edit. Every build bakes in whatever
+// value was set when it was built; an over-the-air update (eas update) can
+// carry a new one to installed copies. The literal is the fallback for local
+// and unconfigured builds.
+export const SUPABASE_PUBLISHABLE_KEY =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_KCdfbJ_NGvrbUj78O3KT8Q_JZdL_Fd7';
 
 // supabase-js sets no request timeout, so a stalled request (a captive portal,
 // a weak signal) leaves its spinner up for good: the promise never settles and
@@ -37,7 +48,7 @@ const fetchWithTimeout: typeof fetch = (input, init = {}) => {
 
 // React Native has no localStorage, so without an explicit store auth-js keeps
 // the session in memory and every cold start signs the user out.
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   global: { fetch: fetchWithTimeout },
   auth: {
     storage: AsyncStorage,

@@ -38,6 +38,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.56.0';
+import { secretKey } from '../_shared/keys.ts';
 import {
   ROUTES,
   computeRoute,
@@ -113,7 +114,7 @@ serve(async (req: Request) => {
   const cronSecret = env('TRAFFIC_CRON_SECRET');
   const apiKey = env('GOOGLE_MAPS_API_KEY');
   const supabaseUrl = env('SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = secretKey();
 
   // Refuse before doing anything billable.
   //
@@ -145,7 +146,7 @@ serve(async (req: Request) => {
   const missing = [
     !apiKey && 'GOOGLE_MAPS_API_KEY',
     !supabaseUrl && 'SUPABASE_URL',
-    !serviceKey && 'SUPABASE_SERVICE_ROLE_KEY',
+    !serviceKey && 'secret key (SUPABASE_SECRET_KEYS default, or legacy SUPABASE_SERVICE_ROLE_KEY)',
   ].filter(Boolean);
   if (missing.length) {
     return new Response(JSON.stringify({ error: `missing env: ${missing.join(', ')}` }), {

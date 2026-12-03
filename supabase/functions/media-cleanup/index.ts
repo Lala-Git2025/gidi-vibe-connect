@@ -23,6 +23,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.56.0';
+import { secretKey } from '../_shared/keys.ts';
 
 const BATCH = 100;
 const LIST_LIMIT = 50;
@@ -46,9 +47,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = env('SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = secretKey();
   if (!supabaseUrl || !serviceKey) {
-    return json(500, { error: 'missing env: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY' });
+    return json(500, { error: 'missing env: SUPABASE_URL or secret key (SUPABASE_SECRET_KEYS default, or legacy SUPABASE_SERVICE_ROLE_KEY)' });
   }
 
   let body: { delete?: unknown } = {};

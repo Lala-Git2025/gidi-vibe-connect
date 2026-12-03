@@ -429,13 +429,21 @@ node scripts/lagos-news-agent.js
 
 ## Environment Variables
 
+### API keys (moving off the legacy keys, audit SEC-01)
+Supabase retires the JWT-based `anon` and `service_role` keys at the **end of 2026**, and this project's `service_role` key leaked into git history. They are replaced by a **publishable** key (`sb_publishable_…`, public, ships in the app) and **secret** keys (`sb_secret_…`, backend only, one per component so a leak forces replacing only that one). The legacy key can't be rotated in place: it is replaced, then the legacy keys are deactivated, then the legacy JWT secret is revoked (Settings → JWT Keys) so the leaked JWT is dead even in an `Authorization` header.
+- **Never put a secret key in the app, a portal, the landing site or the repo.**
+- **Edge functions** read keys only through [_shared/keys.ts](supabase/functions/_shared/keys.ts): the secret key named `default` from `SUPABASE_SECRET_KEYS` (falling back to legacy `SUPABASE_SERVICE_ROLE_KEY` while it exists), the publishable key from `SUPABASE_PUBLISHABLE_KEYS`. **Don't delete the `default` secret key**: the functions use it. New secret keys are not JWTs, so callers send them as the `apikey` header, never `Authorization: Bearer`.
+- **Scripts and GitHub Actions** read `SUPABASE_SERVICE_ROLE_KEY` (the name stayed; the value becomes a secret key). supabase-js 2.56 works with the new keys (verified).
+- **Changing the publishable key later** never needs downtime: create a second one, ship it (an EAS variable plus `eas update` reaches installed apps without store review), delete the old one once old builds have gone. `app.min_version` (below) retires builds that can't follow.
+
 ### Consumer App (`apps/consumer-app/config/supabase.ts`)
 - `SUPABASE_URL` — Supabase project URL
-- `SUPABASE_ANON_KEY` — Supabase anonymous key
+- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` — optional EAS environment variable; the code falls back to the current publishable key
+- **Minimum version**: feature flag `app.min_version` (`ios_min`, `android_min`, store URLs, `message`), read through `app_requirements()`. While enabled, older store builds show a full-screen update prompt instead of the app. The check fails open (an error or timeout never blocks). Admins can read `feature_flags` but only the service role can write it.
 
-### Business Portal (`apps/business-portal/.env`)
+### Business Portal (`apps/business-portal/.env`, and each portal's Vercel project)
 - `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — must hold the `sb_publishable_…` key, not the legacy anon JWT
 
 ### Error reporting (all optional — leave unset to disable Sentry)
 - Portals: `VITE_SENTRY_DSN` on each Vercel project. Source-map upload additionally needs `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` on the same project. `VITE_APP_RELEASE` / `VITE_APP_ENV` are derived at build time by `vite.config.ts`, never set by hand.
