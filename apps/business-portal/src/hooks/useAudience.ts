@@ -72,7 +72,8 @@ export function useAudience() {
           : Promise.resolve({ data: [] as any[] }),
         eventIds.length
           // `rsvp_at`, not `created_at` — this table has no created_at column.
-          ? supabase.from('event_rsvps').select('user_id, event_id, rsvp_at').in('event_id', eventIds)
+          // A withdrawn RSVP stays as status 'not_going'; it isn't engagement.
+          ? supabase.from('event_rsvps').select('user_id, event_id, rsvp_at').in('event_id', eventIds).eq('status', 'going')
           : Promise.resolve({ data: [] as any[] }),
       ]);
 

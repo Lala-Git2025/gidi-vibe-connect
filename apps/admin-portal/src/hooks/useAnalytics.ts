@@ -88,7 +88,8 @@ export function useOverviewStats() {
           supabase.from('venues').select('id', { count: 'exact', head: true })
             .eq('is_promoted', true).gt('promoted_until', now.toISOString()),
           supabase.from('venue_check_ins').select('id', { count: 'exact', head: true }),
-          supabase.from('event_rsvps').select('id', { count: 'exact', head: true }),
+          // A withdrawn RSVP stays as status 'not_going'; only a yes counts.
+          supabase.from('event_rsvps').select('id', { count: 'exact', head: true }).eq('status', 'going'),
           supabase.from('venue_reviews').select('id', { count: 'exact', head: true }),
         ]);
 
@@ -444,6 +445,7 @@ export function useRecentActivity() {
         const { data: rsvps } = await supabase
           .from('event_rsvps')
           .select('user_id, event_id, rsvp_at')
+          .eq('status', 'going')
           .order('rsvp_at', { ascending: false })
           .limit(5);
         if (rsvps && rsvps.length > 0) {

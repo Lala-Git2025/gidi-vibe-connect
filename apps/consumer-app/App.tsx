@@ -69,6 +69,11 @@ function AppNavigator() {
       onReady={() => navigationIntegration?.registerNavigationContainer(navigationRef)}
     >
       <Tab.Navigator
+        // Back returns to the screen you came from. Search, Traffic, News,
+        // Trending and the rest are hidden tabs, and the tab default
+        // ('firstRoute') sent every back arrow and Android's back button to
+        // Home, so Search -> venue -> back lost the search (audit CORE-10).
+        backBehavior="history"
         // Each screen gets its own boundary, so a render error in one screen
         // shows the fallback there and leaves the tab bar and the other
         // screens working. The root boundary still catches anything outside.
