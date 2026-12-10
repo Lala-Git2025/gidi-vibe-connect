@@ -12,6 +12,7 @@ import { LoadError } from '../components/LoadError';
 import { useFonts, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { type as T, space as S, radius as R, elevation as E, gutter, tracking } from '../theme/tokens';
 import { useTrending, hasRating, type TrendingVenue } from '../lib/trending';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 /**
  * The full promoted list — where Home's "See all" goes.
@@ -30,6 +31,7 @@ const PLACEHOLDER = 'https://images.unsplash.com/photo-1576442655380-1e828d09852
 export default function TrendingScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const styles = getStyles(colors);
   const { venues, loading, failed, load } = useTrending(30);
   const [refreshing, setRefreshing] = useState(false);
@@ -115,7 +117,7 @@ export default function TrendingScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: S.giant }}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />

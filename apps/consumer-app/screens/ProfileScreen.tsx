@@ -16,6 +16,7 @@ import { PostGrid, GridPost } from '../components/PostGrid';
 import { useCreatePostModal } from '../contexts/CreatePostModalContext';
 import { useStoryCreator } from '../contexts/StoryCreatorContext';
 import { setIsPrivate } from '../lib/social';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 // Helper function to convert hex color to rgba
 const hexToRgba = (hex: string, opacity: number): string => {
@@ -40,6 +41,7 @@ export default function ProfileScreen() {
 
   // Get theme context
   const { themeMode, setThemeMode, colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
 
   // Auth state
   const [isGuest, setIsGuest] = useState(true);
@@ -842,7 +844,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
-      <ScrollView style={styles.scrollView}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         {/* Top chrome — settings button floats top-right */}
         <View style={styles.topChrome}>
           <View style={{ width: 36 }} />

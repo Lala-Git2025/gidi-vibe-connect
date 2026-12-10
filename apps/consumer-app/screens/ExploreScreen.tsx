@@ -26,6 +26,7 @@ import { ensureTermsAccepted } from '../lib/terms';
 import { hasRating } from '../lib/trending';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 const { width, height } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -522,6 +523,7 @@ export default function ExploreScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const [activeCategory, setActiveCategory] = useState('All');
   const [activeNeighbourhood, setActiveNeighbourhood] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -692,6 +694,7 @@ export default function ExploreScreen() {
 
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

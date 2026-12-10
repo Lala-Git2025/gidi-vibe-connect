@@ -1,5 +1,5 @@
 /**
- * Two iOS build patches that both have to be reapplied after every
+ * Three iOS build patches that all have to be reapplied after every
  * `expo prebuild`, injected into the generated Podfile's post_install hook.
  *
  * ios/ is gitignored and regenerated, so neither patch can live in a file
@@ -52,12 +52,55 @@
  * Costs nothing today: push is not wired up (push_tokens is empty, no FCM V1
  * credentials — see CLAUDE.md "Still open for launch"). Remove this, and sign
  * with a paid Apple Developer Program team, before push actually ships.
+ *
+ * ── 3. expo-glass-effect on the old architecture ─────────────────────────────
+ *
+ * expo-glass-effect 0.1.10 (the newest for SDK 54) overrides
+ * mountChildComponentView / unmountChildComponentView in GlassView.swift and
+ * GlassContainer.swift. Those methods exist only on ExpoFabricView, so with
+ * newArchEnabled: false the module does not compile:
+ *
+ *   GlassView.swift:247:24: error: method does not override any method from
+ *   its superclass
+ *
+ * Expo's own views guard the same overrides with #if RCT_NEW_ARCH_ENABLED
+ * (expo-modules-core SwiftUIHostingView.swift), so this adds that guard.
+ * Nothing is lost on Paper: the overrides only place children inside the
+ * effect, and components/Glass.tsx never gives GlassView children — the glass
+ * is a background layer with the content as its sibling.
+ *
+ * The files live in node_modules, so `npm install` restores them and the next
+ * `pod install` patches them again (EAS runs both, in that order). Remove if
+ * the app moves to the new architecture or the package adds the guard.
  */
 const { withDangerousMod } = require('expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
 const MARKER = '# gidi: ios build patches';
+const GLASS_MARKER = '# gidi: expo-glass-effect paper guard';
+
+const GLASS_PATCH = `
+    ${GLASS_MARKER}
+    # pod_dir, not development_pods: a local pod's stored path is its podspec
+    # file, not its folder.
+    glass_dir = installer.sandbox.pod_dir('ExpoGlassEffect').to_s
+    if File.directory?(glass_dir)
+      fabric_only = /^  public override func mountChildComponentView.*?^  public override func unmountChildComponentView.*?^  \\}\\n/m
+      ['GlassView.swift', 'GlassContainer.swift'].each do |name|
+        swift = File.join(glass_dir, name)
+        next unless File.exist?(swift)
+        swift_src = File.read(swift)
+        next if swift_src.include?('#if RCT_NEW_ARCH_ENABLED // gidi')
+        guarded = swift_src.sub(fabric_only) { |m| "  #if RCT_NEW_ARCH_ENABLED // gidi: Fabric-only overrides\\n#{m}  #endif\\n" }
+        if guarded != swift_src
+          File.chmod(0644, swift)
+          File.write(swift, guarded)
+          Pod::UI.puts "[gidi] expo-glass-effect: guarded Fabric-only overrides in #{name} (old architecture)"
+        end
+      end
+    end
+`;
 
 const RUBY_PATCH = `
     ${MARKER}
@@ -80,7 +123,7 @@ const RUBY_PATCH = `
         Pod::UI.puts "[gidi] stripped aps-environment from #{File.basename(ent)} (personal team cannot provision Push Notifications)"
       end
     end
-`;
+${GLASS_PATCH}`;
 
 const withIosBuildPatches = (config) =>
   withDangerousMod(config, [

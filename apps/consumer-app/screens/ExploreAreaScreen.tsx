@@ -10,6 +10,7 @@ import { supabase } from '../config/supabase';
 import { useFonts, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { LAGOS_AREAS, countByArea, vibeFor, VIBE_LADDER, type LagosArea } from '../lib/areas';
 import { type as T, space as S, radius as R, elevation as E, gutter, tracking, tile } from '../theme/tokens';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 const PLACEHOLDER_IMAGE = 'https://images.unsplash.com/photo-1576442655380-1e828d09852f?w=800&q=85';
 
@@ -26,6 +27,7 @@ export default function ExploreAreaScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const [selectedArea, setSelectedArea] = useState<string | null>(null);
   const [allLocations, setAllLocations] = useState<string[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -237,7 +239,7 @@ export default function ExploreAreaScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={{ paddingBottom: S.giant }}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         {/* ── Title ──────────────────────────────────────────────────────── */}
         <View style={styles.titleSection}>
           <Text style={styles.title}>Explore Lagos</Text>

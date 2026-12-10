@@ -7,6 +7,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { LoadError } from '../components/LoadError';
 import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 interface FriendActivity {
   id: string;
@@ -54,6 +55,7 @@ const formatTimeAgo = (iso: string) => {
 export default function DiscoverScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const [friendsActivity, setFriendsActivity] = useState<FriendActivity[]>([]);
   const [venueCategories, setVenueCategories] = useState<{ category: string; count: number }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -194,7 +196,7 @@ export default function DiscoverScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
-      <ScrollView>
+      <ScrollView contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity

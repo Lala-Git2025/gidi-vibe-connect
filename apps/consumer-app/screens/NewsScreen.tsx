@@ -11,6 +11,7 @@ import { LoadError } from '../components/LoadError';
 import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { NewsReader } from '../components/NewsReader';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -261,6 +262,7 @@ export default function NewsScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const styles = getStyles(colors);
 
   const [news, setNews]                 = useState<NewsItem[]>([]);
@@ -459,6 +461,7 @@ export default function NewsScreen() {
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => fetchNews(true)} tintColor={colors.primary} />
         }

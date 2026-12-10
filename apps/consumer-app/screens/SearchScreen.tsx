@@ -15,6 +15,7 @@ import {
   type SearchResult, type SearchGroup, type ResultKind,
 } from '../lib/search';
 import { LoadError } from '../components/LoadError';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 /**
  * Search across everything the app holds.
@@ -59,6 +60,7 @@ const QUICK_CATEGORIES: Array<{ label: string; icon: keyof typeof Ionicons.glyph
 export default function SearchScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const styles = getStyles(colors);
 
   const [query, setQuery] = useState('');
@@ -151,7 +153,7 @@ export default function SearchScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: S.giant }}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

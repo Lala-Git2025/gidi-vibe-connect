@@ -13,6 +13,7 @@ import { TrendingVenues } from '../components/TrendingVenues';
 import { StorySection } from '../components/StorySection';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { Ionicons } from '@expo/vector-icons';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 /**
  * Each tile now carries the params that actually filter the destination.
@@ -46,6 +47,7 @@ const categories: Category[] = [
 export default function HomeScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const [refreshing, setRefreshing] = useState(false);
 
   /**
@@ -102,7 +104,7 @@ export default function HomeScreen() {
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={{ paddingBottom: S.giant }}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />
