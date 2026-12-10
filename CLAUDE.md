@@ -14,6 +14,7 @@ This file contains persistent context, decisions, and conventions for the Gidi V
 - **State Management:** React Context (ThemeContext for consumer app, BusinessAuthContext for portal)
 - **Navigation:** React Navigation v7 (Bottom Tabs) — custom tab bar
 - **Icons:** Ionicons from `@expo/vector-icons` (all UI icons — no bare emoji)
+- **Native UI:** `expo-glass-effect` (Liquid Glass, see Conventions) and `expo-haptics` (tab changes, likes). Both are native modules: adding or upgrading them needs `pod install` and a fresh native build, not a JS reload.
 - **Fonts:** Orbitron via `@expo-google-fonts/orbitron` (brand headers only)
 - **Data Fetching (portal):** @tanstack/react-query
 
@@ -156,6 +157,8 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 - Use `useFocusEffect` for data refresh on screen focus. **Its `useCallback(..., [])` freezes the first render's closures**: call a function that reads state through a ref (SocialScreen's `fetchFeedPostsRef`) or reads the session itself, never one that reads state directly.
 - The tab navigator uses `backBehavior="history"`, so a hidden screen's `navigation.goBack()` returns to the screen it came from. The default sent every back arrow to Home.
 - Use `useSafeAreaInsets` for bottom padding (not `Platform.OS` checks)
+- **The tab bar floats over the screens** ([GlassTabBar](apps/consumer-app/components/GlassTabBar.tsx), 2026-12-09), so a tab screen's content runs underneath it. **Pad every tab screen's main scroller with `useTabBarSpace()`** ([lib/useTabBarSpace.ts](apps/consumer-app/lib/useTabBarSpace.ts)): the bar's measured height plus a gap. Without it the last rows sit under the bar and can't be tapped. Anything pinned to the bottom (a compose button) sits at `useBottomTabBarHeight()` plus its margin.
+- **Liquid Glass goes through [components/Glass.tsx](apps/consumer-app/components/Glass.tsx)**, never `GlassView` directly. On iOS 26+ it draws expo-glass-effect's glass as a background layer with the children as siblings, because on the old architecture (`newArchEnabled: false`) GlassView only places children inside the effect on Fabric. Elsewhere (Android, older iOS) it paints `colors.glassFallback`, a nearly opaque surface. Use it only for things that float over scrolling content (today, just the tab bar). Glass over a flat page reads as a grey box. **expo-glass-effect 0.1.10 does not compile on the old architecture** (it overrides Fabric-only `mountChildComponentView`); [plugins/withIosBuildPatches.js](apps/consumer-app/plugins/withIosBuildPatches.js) wraps those overrides in `#if RCT_NEW_ARCH_ENABLED` at every `pod install`, the guard Expo's own views use. After `npm install` the files are unpatched again until the next `pod install`.
 - **A full-screen `Modal` needs its own `<SafeAreaProvider>`** around a `SafeAreaView`: a Modal is a separate native window, so `SafeAreaView` inside it can't reach the app's provider and pads nothing. The header then sits under the status bar, where iOS swallows taps (the profile screen's back arrow did exactly this, 2026-12-03). Bottom sheets that stop short of the top don't need it.
 - Business portal data fetching via `@tanstack/react-query`
 

@@ -9,11 +9,13 @@ import {
   Animated,
   Dimensions,
   TouchableWithoutFeedback,
+  Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { COMMUNITY_ICON_MAP } from '../constants/communityIcons';
+import { CommunityIcon } from './CommunityIcon';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = SCREEN_WIDTH * 0.82;
@@ -90,7 +92,17 @@ export const SocialDrawer = ({
     outputRange: [-DRAWER_WIDTH, 0],
   });
 
+  // A Modal is its own native window, so the drawer and its backdrop cover
+  // the floating tab bar too; as a plain overlay the bar drew over its foot.
+  // It also gives Android's back button a way to close it.
   return (
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {/* Backdrop */}
       <TouchableWithoutFeedback onPress={onClose}>
@@ -150,9 +162,12 @@ export const SocialDrawer = ({
                 style={[styles.communityItem, selectedCommunityId === c.id && styles.navItemActive]}
                 onPress={() => { onSelectCommunity(c); onClose(); }}
               >
-                <View style={[styles.communityDot, { backgroundColor: getCommunityColor(c) }]}>
-                  <Text style={styles.communityDotIcon}>{COMMUNITY_ICON_MAP[c.name] ?? c.icon}</Text>
-                </View>
+                <CommunityIcon
+                  emoji={COMMUNITY_ICON_MAP[c.name] ?? c.icon}
+                  color={getCommunityColor(c)}
+                  size={32}
+                  shimmer={false}
+                />
                 <Text style={[styles.communityItemName, selectedCommunityId === c.id && styles.navItemTextActive]} numberOfLines={1}>
                   {c.name}
                 </Text>
@@ -181,9 +196,12 @@ export const SocialDrawer = ({
               style={[styles.communityItem, selectedCommunityId === c.id && styles.navItemActive]}
               onPress={() => { onSelectCommunity(c); onClose(); }}
             >
-              <View style={[styles.communityDot, { backgroundColor: getCommunityColor(c) }]}>
-                <Text style={styles.communityDotIcon}>{COMMUNITY_ICON_MAP[c.name] ?? c.icon}</Text>
-              </View>
+              <CommunityIcon
+                emoji={COMMUNITY_ICON_MAP[c.name] ?? c.icon}
+                color={getCommunityColor(c)}
+                size={32}
+                shimmer={false}
+              />
               <View style={styles.communityItemInfo}>
                 <Text style={[styles.communityItemName, selectedCommunityId === c.id && styles.navItemTextActive]} numberOfLines={1}>
                   {c.name}
@@ -212,6 +230,7 @@ export const SocialDrawer = ({
         </ScrollView>
       </Animated.View>
     </View>
+    </Modal>
   );
 };
 
@@ -316,16 +335,6 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     marginHorizontal: 8,
-  },
-  communityDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  communityDotIcon: {
-    fontSize: 16,
   },
   communityItemInfo: {
     flex: 1,

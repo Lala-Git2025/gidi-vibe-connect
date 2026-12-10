@@ -20,6 +20,7 @@ import { supabase } from '../config/supabase';
 import { useTheme, polished } from '../contexts/ThemeContext';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 interface Event {
   id: string;
@@ -97,6 +98,7 @@ export default function EventsScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const [activeFilter, setActiveFilter] = useState('All Events');
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
@@ -425,6 +427,7 @@ export default function EventsScreen() {
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

@@ -1,14 +1,16 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput,
   ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Platform,
-  Image, Animated, Easing, Dimensions, Share,
+  Image, Animated, Easing, Dimensions, Share, Pressable, RefreshControl,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import * as Haptics from 'expo-haptics';
 import { useTheme, polished } from '../contexts/ThemeContext';
 import { NotificationsBell } from '../components/NotificationsBell';
 import { supabase } from '../config/supabase';
@@ -23,6 +25,9 @@ import { PollCard } from '../components/PollCard';
 import { COMMUNITY_ICON_MAP } from '../constants/communityIcons';
 import { ensureTermsAccepted } from '../lib/terms';
 import { SocialDrawer, DrawerView } from '../components/SocialDrawer';
+import { Appear, PressScale, Pulse, RotatingText, prefersReducedMotion } from '../components/Motion';
+import { CommunityIcon } from '../components/CommunityIcon';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 import {
   FeedLane,
   FeedPost,
@@ -192,11 +197,117 @@ function PostImage({ uri, style }: { uri: string; style: any }) {
   );
 }
 
+const LIKE_RED = '#E11D48';
+
+/** A light tap under the thumb. Haptics are a nicety: never let one throw. */
+const tick = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
+const select = () => { Haptics.selectionAsync().catch(() => {}); };
+
+/**
+ * The heart, with a pop when a like lands. Its own component so each post
+ * keeps its own animation value.
+ */
+function LikeButton({
+  liked, count, onPress, idleColor, style, textStyle,
+}: {
+  liked: boolean;
+  count: number;
+  onPress: () => void;
+  idleColor: string;
+  style?: any;
+  textStyle?: any;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const press = () => {
+    if (!liked && !prefersReducedMotion()) {
+      scale.setValue(0.55);
+      Animated.spring(scale, { toValue: 1, friction: 3, tension: 220, useNativeDriver: true }).start();
+    }
+    onPress();
+  };
+  return (
+    <TouchableOpacity
+      style={style}
+      onPress={press}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel={`${liked ? 'Unlike' : 'Like'}, ${count} ${count === 1 ? 'like' : 'likes'}`}
+      accessibilityState={{ selected: liked }}
+    >
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <Ionicons name={liked ? 'heart' : 'heart-outline'} size={20} color={liked ? LIKE_RED : idleColor} />
+      </Animated.View>
+      <Text style={[textStyle, liked && { color: LIKE_RED }]}>{count}</Text>
+    </TouchableOpacity>
+  );
+}
+
+/**
+ * Double-tap a post to like it, with a heart that blooms over it. Only ever
+ * likes, never unlikes: a second double-tap on a post you already like
+ * should not quietly take the like back. Taps on a mention or hashtag inside
+ * still go to that link.
+ */
+function DoubleTapLike({ onDoubleTap, children }: { onDoubleTap: () => void; children: ReactNode }) {
+  const lastTap = useRef(0);
+  const bloom = useRef(new Animated.Value(0)).current;
+
+  const onPress = () => {
+    const now = Date.now();
+    if (now - lastTap.current > 280) {
+      lastTap.current = now;
+      return;
+    }
+    lastTap.current = 0;
+    onDoubleTap();
+    if (prefersReducedMotion()) return;
+    bloom.setValue(0);
+    Animated.sequence([
+      Animated.spring(bloom, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }),
+      Animated.timing(bloom, { toValue: 2, duration: 240, delay: 260, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const scale = bloom.interpolate({ inputRange: [0, 1, 2], outputRange: [0.3, 1, 1.2] });
+  const opacity = bloom.interpolate({ inputRange: [0, 0.15, 1, 2], outputRange: [0, 1, 1, 0] });
+
+  return (
+    <Pressable onPress={onPress} accessible={false}>
+      {children}
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', opacity, transform: [{ scale }] }]}
+      >
+        <Ionicons
+          name="heart"
+          size={88}
+          color={LIKE_RED}
+          style={{ textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 2 } }}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** Lines the composer cycles through: something to answer, not a form label. */
+const COMPOSER_PROMPTS = [
+  'Share a vibe with Lagos…',
+  'What’s the move tonight?',
+  'Found a spot worth the traffic?',
+  'Who’s playing this weekend?',
+  'Best small chops you’ve had lately?',
+];
+
 export default function SocialScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const { colors, activeTheme } = useTheme();
   const insets = useSafeAreaInsets();
+  // The tab bar floats over the screen now, so the list is padded to clear
+  // it and the compose button sits above it.
+  const tabBarHeight = useBottomTabBarHeight();
+  const tabBarSpace = useTabBarSpace();
+  const isFocused = useIsFocused();
 
   // ── Drawer state ────────────────────────────────────────────────────
   const [currentView, setCurrentView] = useState<DrawerView>('feed');
@@ -225,6 +336,10 @@ export default function SocialScreen() {
   const fetchFeedPostsRef = useRef<() => Promise<void>>(async () => {});
   const feedRunRef = useRef(0);
   const [loading, setLoading] = useState(true);
+  // False until the first feed answer: until then the feed shows placeholder
+  // cards rather than claiming there is nothing to see.
+  const [feedReady, setFeedReady] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   // showCreateModal + editingPost state removed — composer is now app-level
   // (mounted once via CreatePostModalProvider). Opened via openComposer().
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -268,6 +383,58 @@ export default function SocialScreen() {
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
 
   const styles = getStyles(colors, insets);
+
+  // ── Tabs: the gold pill slides to the tab you pick ──────────────────
+  // A community is reached from Communities, so it keeps that tab lit for
+  // when the row comes back.
+  const tabIndex = currentView === 'people' ? 2 : currentView === 'feed' ? 0 : 1;
+  const tabAnim = useRef(new Animated.Value(tabIndex)).current;
+  const [tabsRowWidth, setTabsRowWidth] = useState(0);
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      tabAnim.setValue(tabIndex);
+      return;
+    }
+    Animated.spring(tabAnim, { toValue: tabIndex, speed: 16, bounciness: 7, useNativeDriver: true }).start();
+  }, [tabIndex, tabAnim]);
+  // The row is three equal tabs: 1px border and 5px padding each side, 6px
+  // gaps between.
+  const tabWidth = Math.max(0, (tabsRowWidth - 2 - 10 - 12) / 3);
+  const tabShift = tabAnim.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: [0, tabWidth + 6, 2 * (tabWidth + 6)],
+  });
+
+  // ── Compose button: springs in, and gives under the thumb ───────────
+  const fabIn = useRef(new Animated.Value(prefersReducedMotion() ? 1 : 0)).current;
+  const fabPress = useRef(new Animated.Value(1)).current;
+  const showFab = currentView !== 'people';
+  useEffect(() => {
+    if (!showFab) return;
+    if (prefersReducedMotion()) {
+      fabIn.setValue(1);
+      return;
+    }
+    fabIn.setValue(0);
+    Animated.spring(fabIn, { toValue: 1, friction: 5, tension: 120, delay: 150, useNativeDriver: true }).start();
+  }, [showFab, fabIn]);
+  const fabSpring = (toValue: number) =>
+    Animated.spring(fabPress, { toValue, speed: 40, bounciness: toValue === 1 ? 10 : 0, useNativeDriver: true }).start();
+
+  // ── Pull to refresh ─────────────────────────────────────────────────
+  const onRefresh = async () => {
+    setRefreshing(true);
+    tick();
+    try {
+      await Promise.all([
+        fetchFeedPostsRef.current(),
+        fetchCommunities(),
+        currentView === 'people' ? fetchPeople() : Promise.resolve(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   // Pulsing green "live" dot — same pattern as HomeScreen's polished header.
   const livePulse = useRef(new Animated.Value(1)).current;
@@ -346,6 +513,7 @@ export default function SocialScreen() {
 
   // Top-level inline tabs replace the hamburger-drawer primary nav.
   const handleTabPress = (tab: 'feed' | 'communities' | 'people') => {
+    if (tab !== currentView) select();
     if (tab === 'feed') handleSelectFeed();
     else if (tab === 'communities') handleSelectCommunities();
     else if (tab === 'people') handleSelectPeople();
@@ -571,7 +739,10 @@ export default function SocialScreen() {
       // lane. RLS narrows it to public posts by public accounts.
       if (lane === 'discover' || !currentUserId) {
         const pool = await fetchDiscoverFeed();
-        if (isLatest()) setFeedPosts(toScreenPosts(pool));
+        if (isLatest()) {
+          setFeedPosts(toScreenPosts(pool));
+          setFeedReady(true);
+        }
         return;
       }
 
@@ -588,8 +759,10 @@ export default function SocialScreen() {
       }
 
       setFeedPosts(toScreenPosts(posts));
+      setFeedReady(true);
     } catch (error) {
       console.error('Error fetching posts:', error);
+      if (isLatest()) setFeedReady(true);
     }
   };
   fetchFeedPostsRef.current = fetchFeedPosts;
@@ -602,6 +775,7 @@ export default function SocialScreen() {
       Alert.alert('Authentication Required', 'Please sign in to join communities');
       return;
     }
+    tick();
 
     const community = communities.find(c => c.id === communityId);
     if (!community) return;
@@ -966,6 +1140,7 @@ export default function SocialScreen() {
       Alert.alert('Sign In Required', 'Please sign in to follow people.');
       return;
     }
+    tick();
 
     const person =
       people.find(p => p.user_id === targetUserId) ??
@@ -1177,6 +1352,7 @@ export default function SocialScreen() {
     }
 
     const isLiked = likedPostIds.has(post.id);
+    if (!isLiked) tick();
 
     // Optimistic update
     const newLiked = new Set(likedPostIds);
@@ -1191,16 +1367,21 @@ export default function SocialScreen() {
     ));
 
     try {
+      // supabase-js returns errors rather than throwing them, so without these
+      // checks a failed like stayed lit and counted until the next reload.
       if (isLiked) {
-        await supabase
+        const { error } = await supabase
           .from('post_likes')
           .delete()
           .eq('post_id', post.id)
           .eq('user_id', currentUserId);
+        if (error) throw error;
       } else {
-        await supabase
+        const { error } = await supabase
           .from('post_likes')
           .insert({ post_id: post.id, user_id: currentUserId });
+        // Already liked (a double-tap racing the heart) is the state we wanted.
+        if (error && error.code !== '23505') throw error;
       }
       // social_posts.likes_count is updated by the trg_update_post_likes_count
       // trigger — no manual sync needed.
@@ -1426,37 +1607,39 @@ export default function SocialScreen() {
 
       {/* ── Polished segmented tabs (Feed | Communities | People) ── */}
       {currentView !== 'community' && (
-        <View style={styles.tabsRow}>
-          {(['feed', 'communities', 'people'] as const).map((t) => {
-            const active = currentView === t;
+        <View
+          style={styles.tabsRow}
+          onLayout={(e) => setTabsRowWidth(e.nativeEvent.layout.width)}
+          accessibilityRole="tablist"
+        >
+          {/* One gold pill that slides between the tabs, rather than a new
+              one appearing under each. Drawn first so the labels sit on it. */}
+          {tabsRowWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.tabIndicator, { width: tabWidth, transform: [{ translateX: tabShift }] }]}
+            >
+              <LinearGradient
+                colors={['#FDE047', '#EAB308']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.tabIndicatorFill}
+              />
+            </Animated.View>
+          )}
+          {(['feed', 'communities', 'people'] as const).map((t, i) => {
+            const active = tabIndex === i;
             const label = t === 'feed' ? 'Feed' : t === 'communities' ? 'Communities' : 'People';
-            const inner = (
-              <Text style={[styles.tabBtnText, active && styles.tabBtnTextActive]}>{label}</Text>
-            );
-            return active ? (
-              <TouchableOpacity
-                key={t}
-                onPress={() => handleTabPress(t)}
-                style={styles.tabBtnActiveWrap}
-                activeOpacity={0.85}
-              >
-                <LinearGradient
-                  colors={['#FDE047', '#EAB308']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0, y: 1 }}
-                  style={styles.tabBtnActiveGradient}
-                >
-                  {inner}
-                </LinearGradient>
-              </TouchableOpacity>
-            ) : (
+            return (
               <TouchableOpacity
                 key={t}
                 onPress={() => handleTabPress(t)}
                 style={styles.tabBtn}
                 activeOpacity={0.7}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
               >
-                {inner}
+                <Text style={[styles.tabBtnText, active && styles.tabBtnTextActive]}>{label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -1490,9 +1673,11 @@ export default function SocialScreen() {
         if (!comm) return null;
         return (
           <View style={styles.communityInfoBar}>
-            <View style={[styles.communityInfoDot, { backgroundColor: getCommunityColor(comm) }]}>
-              <Text style={styles.communityInfoIcon}>{COMMUNITY_ICON_MAP[comm.name] ?? comm.icon}</Text>
-            </View>
+            <CommunityIcon
+              emoji={COMMUNITY_ICON_MAP[comm.name] ?? comm.icon}
+              color={getCommunityColor(comm)}
+              size={40}
+            />
             <View style={styles.communityInfoText}>
               <Text style={styles.communityInfoName}>{comm.name}</Text>
               <Text style={styles.communityInfoMembers}>
@@ -1512,7 +1697,20 @@ export default function SocialScreen() {
       })()}
 
       {/* ── Main Content ───────────────────────────────────────────── */}
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={{ paddingBottom: tabBarSpace + (showFab ? 64 : 0) }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.cardBackground}
+          />
+        }
+      >
         {/* Composer card — available on Feed AND inside a community.
             In community view the composer locks destination to that community. */}
         {(currentView === 'feed' || currentView === 'community') && currentUserId && (
@@ -1528,12 +1726,20 @@ export default function SocialScreen() {
               style={styles.composerInputBtn}
               onPress={handleOpenCreateModal}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Write a post"
             >
-              <Text style={styles.composerPlaceholder}>
-                {currentView === 'community' && selectedCommunityName
-                  ? `Share something with ${selectedCommunityName}…`
-                  : 'Share a vibe with Lagos…'}
-              </Text>
+              {currentView === 'community' && selectedCommunityName ? (
+                <Text style={styles.composerPlaceholder}>
+                  {`Share something with ${selectedCommunityName}…`}
+                </Text>
+              ) : (
+                <RotatingText
+                  items={COMPOSER_PROMPTS}
+                  active={isFocused && currentView === 'feed'}
+                  style={styles.composerPlaceholder}
+                />
+              )}
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.composerCameraBtn}
@@ -1564,7 +1770,7 @@ export default function SocialScreen() {
                   style={[styles.sortChip, active && styles.sortChipActive]}
                   // Choosing a lane stops the cold-start rule from moving it
                   // back on the next fetch.
-                  onPress={() => { setLaneLocked(true); setLane(l); }}
+                  onPress={() => { if (lane !== l) select(); setLaneLocked(true); setLane(l); }}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
@@ -1587,7 +1793,24 @@ export default function SocialScreen() {
         {/* Feed / Community Feed View */}
         {(currentView === 'feed' || currentView === 'community') && (
           <>
-            {visiblePosts.length === 0 ? (
+            {!feedReady ? (
+              // Placeholder cards in the shape of posts, breathing while the
+              // feed loads.
+              [0, 1, 2].map((n) => (
+                <View key={n} style={[styles.postCard, styles.skeletonCard]}>
+                  <View style={styles.skeletonHeader}>
+                    <Pulse style={styles.skeletonAvatar} />
+                    <View style={styles.skeletonLines}>
+                      <Pulse style={[styles.skeletonLine, { width: '45%' }]} />
+                      <Pulse style={[styles.skeletonLine, { width: '25%' }]} />
+                    </View>
+                  </View>
+                  <Pulse style={[styles.skeletonLine, { width: '90%' }]} />
+                  <Pulse style={[styles.skeletonLine, { width: n === 1 ? '60%' : '75%' }]} />
+                  {n === 0 && <Pulse style={styles.skeletonMedia} />}
+                </View>
+              ))
+            ) : visiblePosts.length === 0 ? (
               <View style={styles.emptyState}>
                 <Ionicons
                   name={currentView === 'community' ? 'people-outline' : 'chatbubble-outline'}
@@ -1624,8 +1847,8 @@ export default function SocialScreen() {
                 )}
               </View>
             ) : (
-              visiblePosts.map((post: Post) => (
-                <View key={post.id} style={styles.postCard}>
+              visiblePosts.map((post: Post, index: number) => (
+                <Appear key={post.id} index={index} style={styles.postCard}>
                   {/* Post Header */}
                   <View style={styles.postHeader}>
                     <TouchableOpacity onPress={() => openUserProfile(post.user_id)}>
@@ -1688,7 +1911,13 @@ export default function SocialScreen() {
                     )}
                   </View>
 
-                  {/* Post Content */}
+                  {/* Post Content — double-tap to like */}
+                  <DoubleTapLike
+                    onDoubleTap={() => {
+                      if (!likedPostIds.has(post.id)) handleLikeToggle(post);
+                      else tick();
+                    }}
+                  >
                   <View style={styles.postContent}>
                     <Text style={styles.postContentText}>
                       {post.content.split(/(@\w+|#\w+)/g).map((chunk, i) => {
@@ -1721,6 +1950,7 @@ export default function SocialScreen() {
                       <PostImage uri={post.media_urls[0]} style={styles.postImage} />
                     )}
                   </View>
+                  </DoubleTapLike>
 
                   {/* Poll widget — only for post_type='poll' */}
                   {post.post_type === 'poll' && (
@@ -1729,23 +1959,14 @@ export default function SocialScreen() {
 
                   {/* Post Actions */}
                   <View style={styles.postActions}>
-                    <TouchableOpacity
-                      style={styles.actionButton}
+                    <LikeButton
+                      liked={likedPostIds.has(post.id)}
+                      count={post.likes_count || 0}
                       onPress={() => handleLikeToggle(post)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Ionicons
-                        name={likedPostIds.has(post.id) ? 'heart' : 'heart-outline'}
-                        size={20}
-                        color={likedPostIds.has(post.id) ? '#E11D48' : colors.textSecondary}
-                      />
-                      <Text style={[
-                        styles.actionText,
-                        likedPostIds.has(post.id) && { color: '#E11D48' },
-                      ]}>
-                        {post.likes_count || 0}
-                      </Text>
-                    </TouchableOpacity>
+                      idleColor={colors.textSecondary}
+                      style={styles.actionButton}
+                      textStyle={styles.actionText}
+                    />
                     <TouchableOpacity
                       style={styles.actionButton}
                       onPress={() => openComments(post)}
@@ -1773,10 +1994,9 @@ export default function SocialScreen() {
                       />
                     </TouchableOpacity>
                   </View>
-                </View>
+                </Appear>
               ))
             )}
-            <View style={{ height: 80 }} />
           </>
         )}
 
@@ -1808,24 +2028,19 @@ export default function SocialScreen() {
                 <Text style={styles.emptyStateText}>Be the first to start one for your part of Lagos.</Text>
               </View>
             ) : (
-              communities.map((comm) => {
+              communities.map((comm, index) => {
                 const color = getCommunityColor(comm);
                 const icon = COMMUNITY_ICON_MAP[comm.name] ?? comm.icon;
                 return (
-                  <TouchableOpacity
-                    key={comm.id}
+                  <Appear key={comm.id} index={index}>
+                  <PressScale
                     style={styles.communityCard}
                     onPress={() => handleSelectCommunity(comm)}
-                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${comm.name}, ${comm.member_count} ${comm.member_count === 1 ? 'member' : 'members'}`}
                   >
-                    <LinearGradient
-                      colors={[color, color + '88']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.communityCardEmoji}
-                    >
-                      <Text style={styles.communityCardEmojiText}>{icon}</Text>
-                    </LinearGradient>
+                    {/* Staggered so the list glints one tile at a time. */}
+                    <CommunityIcon emoji={icon} color={color} size={54} delay={index * 600} />
                     <View style={styles.communityCardInfo}>
                       <Text style={styles.communityCardName} numberOfLines={1}>{comm.name}</Text>
                       <Text style={styles.communityCardMeta}>
@@ -1852,11 +2067,11 @@ export default function SocialScreen() {
                         </LinearGradient>
                       )}
                     </TouchableOpacity>
-                  </TouchableOpacity>
+                  </PressScale>
+                  </Appear>
                 );
               })
             )}
-            <View style={{ height: 80 }} />
           </>
         )}
 
@@ -1937,15 +2152,16 @@ export default function SocialScreen() {
                   !peopleSearch.trim() ||
                   p.full_name.toLowerCase().includes(peopleSearch.toLowerCase())
                 )
-                .map(person => {
+                .map((person, index) => {
                   // "HOT" badge for people who have meaningful audience — matches the V2 polish.
                   const isHot = person.followers_count >= 1000;
                   return (
-                    <TouchableOpacity
-                      key={person.user_id}
+                    <Appear key={person.user_id} index={index}>
+                    <PressScale
                       style={styles.personCard}
                       onPress={() => openUserProfile(person.user_id)}
-                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${person.full_name}, open profile`}
                     >
                       <View style={styles.personAvatarOuter}>
                         <View style={styles.personAvatarWrap}>
@@ -2001,26 +2217,36 @@ export default function SocialScreen() {
                           )}
                         </TouchableOpacity>
                       ) : null}
-                    </TouchableOpacity>
+                    </PressScale>
+                    </Appear>
                   );
                 })
             )}
-            <View style={{ height: 80 }} />
           </>
         )}
       </ScrollView>
 
       {/* ── Floating Action Button ─────────────────────────────────── */}
-      {currentView !== 'people' && (
-        <TouchableOpacity
-          style={styles.fab}
-          onPress={handleOpenCreateModal}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Create a post"
+      {showFab && (
+        <Animated.View
+          style={[
+            styles.fab,
+            // Above the floating tab bar, which the old inset no longer cleared.
+            { bottom: tabBarHeight + 14, transform: [{ scale: Animated.multiply(fabIn, fabPress) }] },
+          ]}
         >
-          <Ionicons name="add" size={28} color="#000" />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.fabHit}
+            onPress={() => { tick(); handleOpenCreateModal(); }}
+            onPressIn={() => fabSpring(0.88)}
+            onPressOut={() => fabSpring(1)}
+            activeOpacity={1}
+            accessibilityRole="button"
+            accessibilityLabel="Create a post"
+          >
+            <Ionicons name="add" size={28} color="#000" />
+          </TouchableOpacity>
+        </Animated.View>
       )}
 
       {/* ── Slide-out Drawer ───────────────────────────────────────── */}
@@ -2076,9 +2302,14 @@ export default function SocialScreen() {
             <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
               {/* Live Preview */}
               <View style={styles.ccPreviewRow}>
-                <View style={[styles.ccPreviewIcon, { backgroundColor: newCommunityColor }]}>
-                  <Text style={styles.ccPreviewEmoji}>{newCommunityEmoji}</Text>
-                </View>
+                {/* The real badge, so the preview is what the community will
+                    look like; keyed so a new pick re-renders it fresh. */}
+                <CommunityIcon
+                  key={`${newCommunityEmoji}${newCommunityColor}`}
+                  emoji={newCommunityEmoji}
+                  color={newCommunityColor}
+                  size={56}
+                />
                 <View style={styles.ccPreviewText}>
                   <Text style={styles.ccPreviewName} numberOfLines={1}>
                     {newCommunityName.trim() || 'Community name'}
@@ -2510,16 +2741,6 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     borderBottomColor: colors.border,
     gap: 12,
   },
-  communityInfoDot: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  communityInfoIcon: {
-    fontSize: 18,
-  },
   communityInfoText: {
     flex: 1,
   },
@@ -2680,7 +2901,46 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
   },
+  // ── Loading placeholders ────────────────────────────────────────────
+  skeletonCard: {
+    padding: 14,
+    gap: 10,
+  },
+  skeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 2,
+  },
+  skeletonAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceRaised,
+  },
+  skeletonLines: {
+    flex: 1,
+    gap: 8,
+  },
+  skeletonLine: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.surfaceRaised,
+  },
+  skeletonMedia: {
+    height: 160,
+    marginTop: 4,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceRaised,
+  },
   // ── FAB ─────────────────────────────────────────────────────────────
+  fabHit: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   fab: {
     position: 'absolute',
     right: 20,
@@ -2884,19 +3144,23 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 10,
   },
-  tabBtnActiveWrap: {
-    flex: 1,
+  tabIndicator: {
+    position: 'absolute',
+    left: 5,
+    top: 5,
+    bottom: 5,
     borderRadius: 10,
-    overflow: 'hidden',
+    // Solid under the gradient, so iOS can draw the glow from the shape
+    // instead of rendering the layer offscreen to find its edges.
+    backgroundColor: '#EAB308',
     shadowColor: polished.goldDeep,
     shadowOpacity: 0.45,
     shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 5,
   },
-  tabBtnActiveGradient: {
-    paddingVertical: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
+  tabIndicatorFill: {
+    flex: 1,
     borderRadius: 10,
   },
   tabBtnText: {
@@ -3037,16 +3301,6 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: 10,
-  },
-  communityCardEmoji: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  communityCardEmojiText: {
-    fontSize: 26,
   },
   communityCardInfo: {
     flex: 1,
@@ -3198,16 +3452,6 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     marginBottom: 20,
-  },
-  ccPreviewIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ccPreviewEmoji: {
-    fontSize: 28,
   },
   ccPreviewText: {
     flex: 1,

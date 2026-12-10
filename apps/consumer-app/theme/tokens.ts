@@ -164,6 +164,10 @@ export const darkPalette = {
   warning: '#FBBF24',
   info: '#7DD3FC',
 
+  /** Where Liquid Glass isn't available (Android, iOS before 26), floating
+   *  bars and buttons paint this instead: the surface, nearly opaque. */
+  glassFallback: 'rgba(22,19,15,0.94)',
+
   // Backwards compatibility with the pre-token styles still in the codebase.
   cardBackground: '#16130F',
   border: '#2C2720',
@@ -198,6 +202,8 @@ export const lightPalette: Palette = {
   error: '#BE123C',
   warning: '#A16207',
   info: '#0369A1',
+
+  glassFallback: 'rgba(255,255,255,0.94)',
 
   cardBackground: '#FFFFFF',
   border: '#E2D9C8',

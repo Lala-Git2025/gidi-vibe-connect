@@ -15,6 +15,7 @@ import {
   useTrafficReports, useLiveRoutes, trafficHeader, timeAgo,
   newestLiveAt, LIVE_STALE_MS,
 } from '../lib/traffic';
+import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 /**
  * Everything the app knows about the roads, in two kinds of row.
@@ -29,6 +30,7 @@ import {
 export default function TrafficScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
+  const tabBarSpace = useTabBarSpace();
   const styles = getStyles(colors);
   const { fresh, earlier, all, newestAt, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
   const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
@@ -78,7 +80,7 @@ export default function TrafficScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: S.giant }}
+        contentContainerStyle={{ paddingBottom: tabBarSpace }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />
