@@ -490,6 +490,8 @@ export function useVenueActivity(limit = 5) {
               // so RSVPs silently never appeared in the activity feed.
               .select('user_id, event_id, rsvp_at')
               .in('event_id', eventIds)
+              // A withdrawn RSVP stays as status 'not_going'.
+              .eq('status', 'going')
               .order('rsvp_at', { ascending: false })
               .limit(limit)
           : Promise.resolve({ data: [] as any[] }),

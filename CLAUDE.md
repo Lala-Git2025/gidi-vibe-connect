@@ -92,7 +92,7 @@ gidi-vibe-connect/
 - **stories** - `user_id, image_url, media_type, filter_effect, overlays (JSON), expires_at`
 - **story_views** - `story_id, viewer_id`
 - **venue_check_ins** - `user_id, venue_id, checked_in_at`
-- **event_rsvps** - `user_id, event_id, status`
+- **event_rsvps** - `user_id, event_id, status, rsvp_at` (one row per user and event). **Withdrawing an RSVP sets `status = 'not_going'`; the row stays**, and saying yes again upserts it back to `'going'`. That keeps the owner's "New RSVP" notice (an INSERT trigger) from firing every time someone changes their mind. So **anything that counts or lists RSVPs must filter `status = 'going'`**. There is no DELETE policy on purpose.
 - **venue_reviews** - `user_id, venue_id, rating, comment`
 - **business_profiles** - `user_id, business_name, business_email, business_phone, business_address, website_url, instagram_handle, is_verified`
 - **admin_profiles** - `user_id, department, permissions[], assigned_areas[], can_manage_users/venues/promotions/content`
@@ -153,7 +153,8 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 ### Code Style
 - TypeScript for all new code
 - Functional components with hooks
-- Use `useFocusEffect` for data refresh on screen focus
+- Use `useFocusEffect` for data refresh on screen focus. **Its `useCallback(..., [])` freezes the first render's closures**: call a function that reads state through a ref (SocialScreen's `fetchFeedPostsRef`) or reads the session itself, never one that reads state directly.
+- The tab navigator uses `backBehavior="history"`, so a hidden screen's `navigation.goBack()` returns to the screen it came from. The default sent every back arrow to Home.
 - Use `useSafeAreaInsets` for bottom padding (not `Platform.OS` checks)
 - **A full-screen `Modal` needs its own `<SafeAreaProvider>`** around a `SafeAreaView`: a Modal is a separate native window, so `SafeAreaView` inside it can't reach the app's provider and pads nothing. The header then sits under the status bar, where iOS swallows taps (the profile screen's back arrow did exactly this, 2026-12-03). Bottom sheets that stop short of the top don't need it.
 - Business portal data fetching via `@tanstack/react-query`

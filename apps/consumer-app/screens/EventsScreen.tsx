@@ -126,41 +126,88 @@ export default function EventsScreen() {
 
   const styles = getStyles(colors);
 
-  // Auth + RSVP state only need to load once.
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setUserId(session.user.id);
-        fetchUserRSVPs(session.user.id);
-      }
-    });
-  }, []);
-
   // Refetch events on every focus so newly-created events appear after
-  // navigating away and coming back.
+  // navigating away and coming back. RSVPs too: they used to load once on
+  // mount, so signing in on another tab left every button reading "RSVP".
   useFocusEffect(
     useCallback(() => {
       loadEvents();
+      loadUserRSVPs();
     }, []),
   );
 
-  const fetchUserRSVPs = async (uid: string) => {
+  /** Reads the session itself, so a callback from an old render still works. */
+  const loadUserRSVPs = async () => {
     try {
-      const { data } = await supabase
+      const { data: { session } } = await supabase.auth.getSession();
+      const uid = session?.user?.id ?? null;
+      setUserId(uid);
+      if (!uid) {
+        setRsvpdEventIds(new Set());
+        return;
+      }
+      const { data, error } = await supabase
         .from('event_rsvps')
         .select('event_id')
-        .eq('user_id', uid);
-      if (data) {
-        setRsvpdEventIds(new Set(data.map((r: any) => r.event_id)));
-      }
+        .eq('user_id', uid)
+        .eq('status', 'going');
+      if (error) throw error;
+      setRsvpdEventIds(new Set((data ?? []).map((r: any) => r.event_id)));
     } catch (e) {
       console.log('RSVP fetch error:', e);
     }
   };
 
-  const handleRSVP = async (eventId: string) => {
+  /** The event whose RSVP is being saved; its button ignores taps meanwhile. */
+  const [rsvpBusyId, setRsvpBusyId] = useState<string | null>(null);
+
+  const setGoing = async (uid: string, eventId: string, going: boolean) => {
+    setRsvpBusyId(eventId);
+    try {
+      // Withdrawing marks the row 'not_going' rather than deleting it, so
+      // saying yes again updates that row. The owner's "New RSVP" notice
+      // fires on insert only, so changing your mind twice doesn't notify
+      // them twice.
+      const { data, error } = going
+        ? await supabase
+            .from('event_rsvps')
+            .upsert(
+              { user_id: uid, event_id: eventId, status: 'going' },
+              { onConflict: 'user_id,event_id' },
+            )
+            .select('event_id')
+        : await supabase
+            .from('event_rsvps')
+            .update({ status: 'not_going' })
+            .eq('user_id', uid)
+            .eq('event_id', eventId)
+            .select('event_id');
+      if (error) throw error;
+      // RLS filters silently: no row back means nothing was saved.
+      if (!data || data.length === 0) throw new Error('No RSVP row was saved');
+      setRsvpdEventIds((prev) => {
+        const next = new Set(prev);
+        if (going) next.add(eventId);
+        else next.delete(eventId);
+        return next;
+      });
+    } catch (e: any) {
+      console.log('RSVP error:', e?.message ?? e);
+      Alert.alert(
+        going ? "Couldn't RSVP" : "Couldn't cancel your RSVP",
+        'Please check your connection and try again.',
+      );
+    } finally {
+      setRsvpBusyId(null);
+    }
+  };
+
+  // No XP here: tapping RSVP is not attending, and this used to award
+  // 'events_attended' points for the tap (audit SOC-12).
+  const handleRSVP = async (event: Event) => {
+    if (rsvpBusyId) return;
     // Resolve uid from state first; fall back to live session
-    // in case the state update from mount hasn't landed yet.
+    // in case the state update from focus hasn't landed yet.
     let uid = userId;
     if (!uid) {
       const { data: { session } } = await supabase.auth.getSession();
@@ -172,22 +219,20 @@ export default function EventsScreen() {
       Alert.alert('Sign In Required', 'Please sign in to RSVP to events.');
       return;
     }
-    if (rsvpdEventIds.has(eventId)) return; // already RSVP'd
-    try {
-      const { error } = await supabase
-        .from('event_rsvps')
-        .insert({ user_id: uid, event_id: eventId });
-      if (!error) {
-        await supabase.rpc('increment_user_stat', {
-          p_user_id: uid,
-          p_stat_name: 'events_attended',
-          p_xp_amount: 25,
-        });
-        setRsvpdEventIds((prev) => new Set([...prev, eventId]));
-      }
-    } catch (e) {
-      console.log('RSVP error:', e);
+    if (!rsvpdEventIds.has(event.id)) {
+      setGoing(uid, event.id, true);
+      return;
     }
+    const signedIn = uid;
+    Alert.alert(
+      'Cancel your RSVP?',
+      `You're down as going to ${event.title}.`,
+      [
+        { text: 'Keep it', style: 'cancel' },
+        { text: 'Cancel RSVP', style: 'destructive', onPress: () => setGoing(signedIn, event.id, false) },
+      ],
+      { cancelable: true },
+    );
   };
 
   /**
@@ -342,6 +387,10 @@ export default function EventsScreen() {
   // rather than dropping someone into a hundred-row list and leaving them to
   // find it, the list becomes that event, with a banner back to everything.
   const focusedEvent = focusId ? events.find(e => e.id === focusId) ?? null : null;
+  // The tapped event isn't in a list that did load: it was unpublished, or it
+  // ended. Say so, rather than dropping the person into the full list as if
+  // the tap had done nothing (audit CORE-02).
+  const focusMissing = !!focusId && !focusedEvent && !loading && !loadFailed;
 
   const filteredEvents = focusedEvent
     ? [focusedEvent]
@@ -423,6 +472,21 @@ export default function EventsScreen() {
               Showing one event
             </Text>
             <Text style={styles.focusBannerAction}>Show all</Text>
+          </TouchableOpacity>
+        )}
+        {focusMissing && (
+          <TouchableOpacity
+            style={styles.focusBanner}
+            onPress={() => setFocusId(null)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="That event is no longer listed. Dismiss"
+          >
+            <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+            <Text style={styles.focusBannerText} numberOfLines={2}>
+              That event is no longer listed
+            </Text>
+            <Text style={styles.focusBannerAction}>OK</Text>
           </TouchableOpacity>
         )}
 
@@ -617,8 +681,16 @@ export default function EventsScreen() {
                           style={[
                             styles.rsvpButton,
                             rsvpdEventIds.has(event.id) && styles.rsvpButtonActive,
+                            rsvpBusyId === event.id && { opacity: 0.5 },
                           ]}
-                          onPress={() => handleRSVP(event.id)}
+                          onPress={() => handleRSVP(event)}
+                          disabled={rsvpBusyId === event.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            rsvpdEventIds.has(event.id)
+                              ? `Going to ${event.title}. Tap to cancel your RSVP`
+                              : `RSVP to ${event.title}`
+                          }
                         >
                           <Text style={[
                             styles.rsvpButtonText,

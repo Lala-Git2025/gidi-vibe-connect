@@ -220,6 +220,10 @@ export default function SocialScreen() {
   // channel down on every lane change and every follow.
   const laneRef = useRef<FeedLane>(lane);
   const followingIdsRef = useRef<Set<string>>(new Set());
+  // The newest fetchFeedPosts, for callbacks created on an earlier render,
+  // and a counter so an older load's answer is dropped.
+  const fetchFeedPostsRef = useRef<() => Promise<void>>(async () => {});
+  const feedRunRef = useRef(0);
   const [loading, setLoading] = useState(true);
   // showCreateModal + editingPost state removed — composer is now app-level
   // (mounted once via CreatePostModalProvider). Opened via openComposer().
@@ -373,9 +377,13 @@ export default function SocialScreen() {
 
   // Refetch feed posts + communities on every focus so newly-created posts
   // and joined/left communities reflect immediately after navigating back.
+  // Through a ref (audit SOC-04): a callback with empty deps keeps the first
+  // render's fetchFeedPosts, whose lane is 'following' and whose user is
+  // null, so every return to this tab used to load Discover while the chip
+  // still read Following.
   useFocusEffect(
     useCallback(() => {
-      fetchFeedPosts();
+      fetchFeedPostsRef.current();
       fetchCommunities();
     }, []),
   );
@@ -475,20 +483,34 @@ export default function SocialScreen() {
     fetchUserSaves(user.id);
     fetchBlockedUsers(user.id);
 
-    const { data: profile } = await supabase
+    // maybeSingle, so "no row" comes back as null data rather than an error,
+    // and any error left means the read itself failed.
+    const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('full_name, avatar_url')
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
     const authFullName = user.user_metadata?.full_name;
     const emailUsername = user.email?.split('@')[0];
     const nameToUse = authFullName || emailUsername || 'User';
 
+    // A failed read says nothing about the row (audit SOC-09). This used to
+    // treat a timeout or an offline moment as "no profile" and upsert over
+    // the stored name. Show a name for now and leave the row alone.
+    if (profileError) {
+      console.log('Profile read failed:', profileError.message);
+      setCurrentUserName(nameToUse);
+      return;
+    }
+
     if (!profile) {
+      // handle_new_user creates the row at sign-up, so this is only a
+      // backstop. ignoreDuplicates: a row that exists after all is never
+      // overwritten from here.
       await supabase.from('profiles').upsert(
         { user_id: user.id, full_name: nameToUse },
-        { onConflict: 'user_id', ignoreDuplicates: false }
+        { onConflict: 'user_id', ignoreDuplicates: true }
       );
       setCurrentUserName(nameToUse);
     } else if (!profile.full_name || profile.full_name.trim() === '') {
@@ -539,15 +561,22 @@ export default function SocialScreen() {
   };
 
   const fetchFeedPosts = async () => {
+    // Focus, a lane change, sign-in and pull-to-refresh can all start a load,
+    // and the answers arrive in any order. Only the newest may land, or a slow
+    // Discover answer can replace the Following lane after the fact.
+    const run = ++feedRunRef.current;
+    const isLatest = () => run === feedRunRef.current;
     try {
       // Signed out: there is no graph to follow, so the open pool is the only
       // lane. RLS narrows it to public posts by public accounts.
       if (lane === 'discover' || !currentUserId) {
-        setFeedPosts(toScreenPosts(await fetchDiscoverFeed()));
+        const pool = await fetchDiscoverFeed();
+        if (isLatest()) setFeedPosts(toScreenPosts(pool));
         return;
       }
 
       const posts = await fetchFollowingFeed(currentUserId);
+      if (!isLatest()) return;
 
       // Cold start. A follows-only feed on a graph this young is a blank
       // screen, so fall through to Discover rather than show one — but only
@@ -563,6 +592,7 @@ export default function SocialScreen() {
       console.error('Error fetching posts:', error);
     }
   };
+  fetchFeedPostsRef.current = fetchFeedPosts;
 
   const handleJoinCommunity = async (communityId: string) => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -675,14 +705,48 @@ export default function SocialScreen() {
   };
 
   const promptReportReason = (post: Post, commentId?: string) => {
+    const title = commentId ? 'Report Comment' : 'Report Post';
+    const report = (reason: string) => () => submitReport(post, reason, commentId);
+
+    // An Android alert shows at most three buttons and drops the rest, so the
+    // five-button version lost "Other" and "Cancel" there and every tap filed
+    // a report (audit SOC-05). Android gets two steps of three, and both can
+    // be dismissed with Back or a tap outside.
+    if (Platform.OS === 'android') {
+      Alert.alert(
+        title,
+        'Why are you reporting this?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Spam', onPress: report('spam') },
+          {
+            text: 'Something else',
+            onPress: () =>
+              Alert.alert(
+                title,
+                'Which fits best?',
+                [
+                  { text: 'Harassment', onPress: report('harassment') },
+                  { text: 'Inappropriate content', onPress: report('inappropriate') },
+                  { text: 'Other', onPress: report('other') },
+                ],
+                { cancelable: true },
+              ),
+          },
+        ],
+        { cancelable: true },
+      );
+      return;
+    }
+
     Alert.alert(
-      commentId ? 'Report Comment' : 'Report Post',
+      title,
       'Why are you reporting this?',
       [
-        { text: 'Spam', onPress: () => submitReport(post, 'spam', commentId) },
-        { text: 'Harassment', onPress: () => submitReport(post, 'harassment', commentId) },
-        { text: 'Inappropriate content', onPress: () => submitReport(post, 'inappropriate', commentId) },
-        { text: 'Other', onPress: () => submitReport(post, 'other', commentId) },
+        { text: 'Spam', onPress: report('spam') },
+        { text: 'Harassment', onPress: report('harassment') },
+        { text: 'Inappropriate content', onPress: report('inappropriate') },
+        { text: 'Other', onPress: report('other') },
         { text: 'Cancel', style: 'cancel' },
       ],
     );
