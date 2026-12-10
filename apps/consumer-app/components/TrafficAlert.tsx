@@ -9,7 +9,7 @@ import { TrafficRow } from './TrafficRow';
 import { LiveRouteRow } from './LiveRouteRow';
 import { LiveDot } from './LiveDot';
 import {
-  useTrafficReports, useLiveRoutes, trafficHeader, timeAgo,
+  useTrafficReports, useLiveRoutes, trafficHeader, timeAgo, shortDate,
   newestLiveAt, LIVE_STALE_MS, type TrafficReport,
 } from '../lib/traffic';
 
@@ -30,7 +30,7 @@ export const TrafficAlert = () => {
   const { colors } = useTheme();
   const navigation = useNavigation();
   const styles = getStyles(colors);
-  const { fresh, earlier, all, newestAt, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
+  const { fresh, earlier, all, newestAt, silent, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
   const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
 
   const load = useCallback(() => { loadReports(); loadLive(); }, [loadReports, loadLive]);
@@ -106,6 +106,12 @@ export const TrafficAlert = () => {
           </Text>
           <LiveRouteRow route={worstLive} compact />
         </View>
+      )}
+
+      {silent && (
+        <Text style={styles.staleNote}>
+          No radio reports since {shortDate(silent.since)}.
+        </Text>
       )}
 
       {all.length > 0 && (
