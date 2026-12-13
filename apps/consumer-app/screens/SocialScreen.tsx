@@ -1542,6 +1542,7 @@ export default function SocialScreen() {
 
   const getHeaderTitle = (): string => {
     if (currentView === 'people') return 'People';
+    if (currentView === 'communities') return 'Communities';
     if (currentView === 'community' && selectedCommunityName) return selectedCommunityName;
     return 'Home Feed';
   };
@@ -2235,6 +2236,14 @@ export default function SocialScreen() {
             { bottom: tabBarHeight + 14, transform: [{ scale: Animated.multiply(fabIn, fabPress) }] },
           ]}
         >
+          {/* The same gold as the tab pill and the Join/Follow buttons, in
+              both themes. colors.primary is a darker gold in light mode. */}
+          <LinearGradient
+            colors={['#FDE047', '#EAB308']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.fabFill}
+          />
           <TouchableOpacity
             style={styles.fabHit}
             onPress={() => { tick(); handleOpenCreateModal(); }}
@@ -2941,6 +2950,10 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  fabFill: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 28,
+  },
   fab: {
     position: 'absolute',
     right: 20,
@@ -2948,14 +2961,15 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: colors.primary,
+    // Solid under the gradient so iOS can draw the glow from the shape.
+    backgroundColor: '#EAB308',
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#000',
+    shadowColor: polished.goldDeep,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
   },
   // ── Follow requests ─────────────────────────────────────────────────
   requestsBlock: {
