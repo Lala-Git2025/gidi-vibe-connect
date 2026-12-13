@@ -42,7 +42,7 @@ export default function Events() {
     view === 'calendar' ? 'all' : filterToQuery(filter),
   );
   const { data: stats } = useEventStats();
-  const { data: rsvpCounts } = useEventRsvpCounts();
+  const { data: rsvpCounts, isError: rsvpCountsFailed } = useEventRsvpCounts();
   const deleteEvent = useDeleteEvent();
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -255,7 +255,9 @@ export default function Events() {
             */
             const rsvps = rsvpCounts?.[e.id] ?? 0;
             const cap = e.tickets_available ?? null;
-            const fillPct = cap && cap > 0 ? Math.min(100, (rsvps / cap) * 100) : null;
+            // A failed count is unknown, not zero: no figure and no bar.
+            const fillPct =
+              !rsvpCountsFailed && cap && cap > 0 ? Math.min(100, (rsvps / cap) * 100) : null;
             const featured = Boolean(e.is_featured);
             return (
               <div
@@ -374,10 +376,16 @@ export default function Events() {
                         marginBottom: 6,
                       }}
                     >
-                      <span style={{ color: '#3F3F46', fontWeight: 600 }}>
-                        <span style={{ color: '#A16207', fontWeight: 800 }}>{rsvps}</span>
-                        {cap ? ` / ${cap}` : ''} RSVP{rsvps === 1 ? '' : 's'}
-                      </span>
+                      {rsvpCountsFailed ? (
+                        <span style={{ color: '#9CA3AF', fontWeight: 600 }}>
+                          RSVPs couldn't load
+                        </span>
+                      ) : (
+                        <span style={{ color: '#3F3F46', fontWeight: 600 }}>
+                          <span style={{ color: '#A16207', fontWeight: 800 }}>{rsvps}</span>
+                          {cap ? ` / ${cap}` : ''} RSVP{rsvps === 1 ? '' : 's'}
+                        </span>
+                      )}
                       {fillPct !== null && (
                         <span style={{ color: '#6B7280' }}>{Math.round(fillPct)}% full</span>
                       )}

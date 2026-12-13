@@ -51,10 +51,16 @@ export function useAudience() {
     queryFn: async (): Promise<AudienceSummary> => {
       if (!user) return EMPTY;
 
-      const [{ data: venues }, { data: events }] = await Promise.all([
+      // Every count query below must throw on failure: an ignored error became
+      // an empty list, and the page then said "No activity yet" (BIZ-09).
+      const [venuesRes, eventsRes] = await Promise.all([
         supabase.from('venues').select('id, name').eq('owner_id', user.id),
         supabase.from('events').select('id, title').eq('organizer_id', user.id),
       ]);
+      if (venuesRes.error) throw venuesRes.error;
+      if (eventsRes.error) throw eventsRes.error;
+      const venues = venuesRes.data;
+      const events = eventsRes.data;
 
       const venueIds = (venues ?? []).map((v: any) => v.id);
       const eventIds = (events ?? []).map((e: any) => e.id);
@@ -76,6 +82,9 @@ export function useAudience() {
           ? supabase.from('event_rsvps').select('user_id, event_id, rsvp_at').in('event_id', eventIds).eq('status', 'going')
           : Promise.resolve({ data: [] as any[] }),
       ]);
+      for (const res of [checkIns, reviews, rsvps] as { error?: unknown }[]) {
+        if (res.error) throw res.error;
+      }
 
       const byUser = new Map<string, AudienceMember>();
       const touch = (userId: string): AudienceMember => {

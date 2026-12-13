@@ -4,6 +4,7 @@ import { Building2, Plus, Download, Search, MoreHorizontal } from 'lucide-react'
 import { useVenues, useDeleteVenue, type Venue } from '../hooks/useVenues';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
 import { downloadCsv, datedFilename } from '../lib/csv';
+import { isPromotionLive, isPromotionLapsed, shortLagosDate } from '../lib/promotion';
 
 const ALL_AREAS = 'All Lagos';
 
@@ -62,7 +63,7 @@ export default function Venues() {
         { header: 'Instagram', value: v => v.instagram_handle ?? '' },
         { header: 'Price range', value: v => v.price_range ?? '' },
         { header: 'Verified', value: v => (v.is_verified ? 'yes' : 'no') },
-        { header: 'Promoted', value: v => (v.is_promoted ? 'yes' : 'no') },
+        { header: 'Promoted', value: v => (isPromotionLive(v) ? 'yes' : isPromotionLapsed(v) ? 'ended' : 'no') },
         { header: 'Promoted until', value: v => v.promoted_until ?? '' },
         { header: 'Created', value: v => v.created_at },
       ],
@@ -100,7 +101,7 @@ export default function Venues() {
   };
 
   const currentCount = venues?.length || 0;
-  const promotedCount = (venues || []).filter((v) => v.is_promoted).length;
+  const promotedCount = (venues || []).filter((v) => isPromotionLive(v)).length;
   const maxVenues = subscription?.max_venues || 1;
 
   if (error) {
@@ -279,14 +280,18 @@ export default function Venues() {
                           }}
                         >
                           {v.name}
-                          {v.is_promoted && (
-                            <span className="bp2-pill bp2-pill-gold" style={{ fontSize: 9, padding: '2px 6px' }}>
+                          {isPromotionLive(v) && (
+                            <span
+                              className="bp2-pill bp2-pill-gold"
+                              style={{ fontSize: 9, padding: '2px 6px' }}
+                              title={v.promoted_until ? `Featured in the app until ${shortLagosDate(v.promoted_until)}` : 'Featured in the app'}
+                            >
                               Promoted
                             </span>
                           )}
-                          {v.is_verified && (
-                            <span className="bp2-pill bp2-pill-info" style={{ fontSize: 9, padding: '2px 6px' }}>
-                              Verified
+                          {isPromotionLapsed(v) && v.promoted_until && (
+                            <span className="bp2-pill bp2-pill-draft" style={{ fontSize: 9, padding: '2px 6px' }}>
+                              Promotion ended {shortLagosDate(v.promoted_until)}
                             </span>
                           )}
                         </div>
@@ -301,8 +306,14 @@ export default function Venues() {
                   <td style={{ color: '#52525B' }}>{v.location}</td>
                   <td style={{ color: '#52525B' }}>{v.category}</td>
                   <td>
-                    <span className={'bp2-pill ' + (v.is_verified ? 'bp2-pill-live' : 'bp2-pill-draft')}>
-                      {v.is_verified ? 'Live' : 'Pending'}
+                    {/* Every venue is visible in the app; verification only
+                        adds the tick. "Pending" told unverified owners their
+                        venue was hidden when it was already live (BIZ-06). */}
+                    <span
+                      className={'bp2-pill ' + (v.is_verified ? 'bp2-pill-live' : 'bp2-pill-draft')}
+                      title={v.is_verified ? 'Live in the app, with the verified tick' : 'Live in the app, without the verified tick'}
+                    >
+                      {v.is_verified ? 'Verified' : 'Unverified'}
                     </span>
                   </td>
                   <td

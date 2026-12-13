@@ -52,9 +52,9 @@ export function useNotifications() {
         .select('id, type, title, body, venue_id, event_id, is_read, created_at')
         .order('created_at', { ascending: false })
         .limit(PAGE);
-      // The table may not exist yet on an environment where the migration has
-      // not run. A dead bell is better than a crashed header.
-      if (error) return [];
+      // Returning [] here read as "Nothing yet" (BIZ-09). Throw; the Header
+      // shows that the bell couldn't load, and a query error never crashes it.
+      if (error) throw error;
       return (data ?? []) as BusinessNotification[];
     },
     enabled: !!user,

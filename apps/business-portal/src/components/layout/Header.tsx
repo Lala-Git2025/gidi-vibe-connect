@@ -48,7 +48,7 @@ export function Header({ onOpenMenu }: HeaderProps) {
   const shell = useRef<HTMLDivElement>(null);
 
   const { data: hits = [], isFetching } = useBusinessSearch(query);
-  const { data: notifications = [] } = useNotifications();
+  const { data: notifications = [], isError: notificationsFailed, refetch: refetchNotifications } = useNotifications();
   const markRead = useMarkNotificationsRead();
   const unread = notifications.filter(n => !n.is_read).length;
 
@@ -231,7 +231,18 @@ export function Header({ onOpenMenu }: HeaderProps) {
           {panel === 'notifications' && (
             <div className="bp2-popover bp2-popover-right" style={{ width: 340 }}>
               <div className="bp2-popover-head">Notifications</div>
-              {notifications.length === 0 ? (
+              {notificationsFailed && notifications.length === 0 ? (
+                <div className="bp2-popover-empty">
+                  Couldn't load your notifications.{' '}
+                  <button
+                    type="button"
+                    onClick={() => refetchNotifications()}
+                    style={{ color: '#A16207', fontWeight: 600, textDecoration: 'underline' }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : notifications.length === 0 ? (
                 <div className="bp2-popover-empty">
                   Nothing yet. Reviews, RSVPs and check-ins on your venues land here.
                 </div>
