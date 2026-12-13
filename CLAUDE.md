@@ -39,9 +39,9 @@ gidi-vibe-connect/
 │           └── components/    # DashboardLayout, Sidebar, Header
 ├── supabase/
 │   ├── migrations/            # All DB migrations (timestamped)
-│   └── functions/             # Edge functions (create-venue, delete-account, live-traffic, lagos-traffic, media-cleanup, agent-runner)
+│   └── functions/             # Edge functions (create-venue, delete-account, live-traffic, lagos-traffic, news-ingest, media-cleanup, agent-runner)
 └── scripts/
-    └── lagos-news-agent.js    # Auto news scraper (GitHub Actions every 1h, macOS launchd every 3h)
+    └── lagos-news-agent.js    # Manual twin of the news-ingest edge function (pg_cron runs that every 30 min)
 ```
 
 ## Key Screens (Consumer App)
@@ -184,6 +184,13 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 ## Recent Decisions
 
 ### December 2026
+- **Gidi News reads publishers' RSS feeds, every 30 minutes on pg_cron (2026-12-13)**: [_shared/gidi-news.js](supabase/functions/_shared/gidi-news.js), [news-ingest](supabase/functions/news-ingest/index.ts), migration `20261213034513_news_ingest_pg_cron`, `MAX_AGE_HOURS`/`BACKFILL_HOURS` in [NewsScreen](apps/consumer-app/screens/NewsScreen.tsx). Report: the news was thin and late. The app's 24-hour list held 7 stories.
+  - **Three causes, none of them visible as an error.** GitHub delivered the hourly workflow 7 to 16 hours apart (two or three runs a day), so stories arrived in half-day lumps. The page scraper had 14 sources and only 5 had produced anything in a week: redesigned sites matched no selector and returned nothing, silently. And it sent a desktop-Chrome User-Agent, falling back to a headless browser with a stealth plugin on a 403.
+  - **Feeds, not page scraping.** A feed is what a publisher offers for exactly this, carries the real publish time and survives a redesign. 10 feeds plus Pulse's two listing pages (Pulse has no feed; each link ends in its UTC publish time). **Every request says who it is** (`GidiConnectNewsBot/1.0`); Instablog9ja, The Guardian, Vanguard, TheCable and TechCabal refuse that and are left out, not worked around. Same rule as the events agent.
+  - **One module, two runtimes.** Parsing, the Lagos filter, the Gemini prompt and the row shapes live in `_shared/gidi-news.js`, which the edge function and both Node scripts import. Same rules as `lagos-corridors.js`: no `require`, `process`, `node:` or Deno globals, **and no HTML or XML parser** (feeds and pages are read with regular expressions), so the function and a manual run cannot treat a story differently.
+  - **A run collects, inserts and briefs.** The unique index on `external_url` skips stories already held (feeds' `utm_` parameters are stripped first, or every Punch story would be "new" each time), then up to 12 unbriefed stories are briefed inside a 100 s budget. First run: 83 s, 44 new, 12 briefed, nothing failed, every brief from the full article text.
+  - **The app reads 3 days and shows today.** The main list stays the last 24 hours. When the list being looked at (All or one chip) has fewer than 10 stories today, an **"Earlier"** section follows with up to 20 from the two days before, each dated. It is called "Earlier" and not "Earlier this week" because on a Monday it reaches back to Friday. The admin News page's "In the app" view widened to 3 days to match.
+  - **The GitHub workflow is manual-only now and the Mac's launchd job is unloaded**: two producers would brief the same rows twice on one Gemini free tier. `workflow_dispatch` runs the same scripts, for when pg_cron or the function is down or a backlog needs clearing.
 - **156 venues from Google Places filled 19 empty areas (2026-12-13)**: [scripts/venue-discovery-agent.js](scripts/venue-discovery-agent.js). The catalogue went from 33 venues in 5 areas to 189 in 24; only Lagos Island is still empty. **The original 33 were entered by hand** (Jan–Mar 2026, Unsplash photos, no `google_place_id`). The discovery script had been written in September but had never added anything.
   - **A venue's area comes from its own address or it is skipped.** The script used to fall back to whichever area was being searched, and Google's results reach well past it: a Kofo Abayomi Street bar (VI) was about to be filed under Festac. Venues with fewer than 30 Google reviews are skipped too (`DISCOVERY_MIN_REVIEWS`).
   - **Review before writing, then write exactly that.** `--missing --save plan.json` dry-runs the empty areas and saves the rows; `--apply --from plan.json` inserts that list with no new searches. The Places quota on this Google project is small, and a second search could return a different list from the one reviewed.
@@ -446,8 +453,10 @@ npm run dev               # http://localhost:3002
 # Database
 npx supabase db push      # Apply pending migrations
 
-# News agent (manual)
-node scripts/lagos-news-agent.js
+# News (pg_cron runs the news-ingest function every 30 min; these are the manual fallback)
+node scripts/lagos-news-agent.js           # dry run: what the feeds offer now
+node scripts/lagos-news-agent.js --write   # insert it
+node scripts/gidi-news-editor-agent.js     # brief a backlog (NEWS_EDITOR_BATCH, default 60)
 ```
 
 ## Environment Variables

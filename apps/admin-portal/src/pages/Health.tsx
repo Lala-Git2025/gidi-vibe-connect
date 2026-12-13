@@ -89,10 +89,13 @@ export default function Health() {
         detail: 'Lagos Traffic Radio 96.1FM, checked every 20 minutes',
         ageMinutes: newestAge(radio.at), staleAfterMinutes: 24 * 60, count: radio.count,
       },
+      // A dozen feeds, checked every 30 minutes. Overnight Lagos is quieter,
+      // but six hours with not one new story from any of them means the job
+      // or the feeds have stopped.
       {
-        key: 'news', label: 'Gidi News scraper',
-        detail: 'GitHub Actions, hourly (throttled in practice)',
-        ageMinutes: newestAge(news.at), staleAfterMinutes: 12 * 60, count: news.count,
+        key: 'news', label: 'Gidi News',
+        detail: 'Publisher RSS feeds, checked every 30 minutes',
+        ageMinutes: newestAge(news.at), staleAfterMinutes: 6 * 60, count: news.count,
       },
       {
         key: 'events', label: 'Events ingestion',
