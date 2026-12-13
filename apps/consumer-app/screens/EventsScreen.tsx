@@ -21,6 +21,7 @@ import { useTheme, polished } from '../contexts/ThemeContext';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { formatLagos } from '../lib/lagosTime';
 
 interface Event {
   id: string;
@@ -319,23 +320,13 @@ export default function EventsScreen() {
     'Workshop',
   ];
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-NG', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
+  // Event times are Lagos times. Formatting in the phone's zone showed a
+  // 21:00 event as 3:00 PM to anyone outside Nigeria (CORE-11).
+  const formatDate = (dateString: string) =>
+    formatLagos(dateString, { weekday: 'short', month: 'short', day: 'numeric' }, 'en-NG');
 
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleTimeString('en-NG', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-  };
+  const formatTime = (dateString: string) =>
+    formatLagos(dateString, { hour: '2-digit', minute: '2-digit', hour12: true }, 'en-NG');
 
   const formatPrice = (event: Event): string => {
     if (event.price_info) return event.price_info;

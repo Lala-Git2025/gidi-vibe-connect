@@ -24,6 +24,7 @@ import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-font
 import { useTheme } from '../contexts/ThemeContext';
 import { ensureTermsAccepted } from '../lib/terms';
 import { hasRating } from '../lib/trending';
+import { LAGOS_AREAS, countByArea, matchArea } from '../lib/areas';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
@@ -53,17 +54,10 @@ interface Venue {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const NEIGHBOURHOODS = [
-  { label: 'All Areas',       icon: 'map-outline', key: '' },
-  { label: 'Victoria Island', icon: 'water-outline', key: 'Victoria Island' },
-  { label: 'Lekki',          icon: 'umbrella-outline', key: 'Lekki' },
-  { label: 'Ikoyi',          icon: 'home-outline', key: 'Ikoyi' },
-  { label: 'Oniru',          icon: 'leaf-outline', key: 'Oniru' },
-  { label: 'Ikeja',          icon: 'airplane-outline', key: 'Ikeja' },
-  { label: 'Surulere',       icon: 'musical-notes-outline', key: 'Surulere' },
-  { label: 'Yaba',           icon: 'laptop-outline', key: 'Yaba' },
-  { label: 'Ajah',           icon: 'flower-outline', key: 'Ajah' },
-];
+// Neighbourhood chips are derived from the venues loaded (see `neighbourhoods`
+// below), like the category chips. The fixed list of eight offered Surulere,
+// Yaba and Ajah, which hold no venues, so a third of the chips led to "No
+// venues found" (audit CORE-12).
 
 /**
  * Icons per category. The chip row itself is derived from the venues actually
@@ -580,14 +574,18 @@ export default function ExploreScreen() {
       | { category?: string; neighbourhood?: string; search?: string }
       | undefined;
     if (!params) return;
+    if (!params.search && !params.category && !params.neighbourhood) return;
+
+    // Every entry point starts from a clean slate. Explore stays mounted as a
+    // tab, so filters from the last visit used to survive: "Show all 20" from
+    // Search left 'restaurant' in the box, and a later tap on Home's Bars
+    // tile then showed 0 of 3 bars (audit CORE-09).
+    setSearchQuery('');
+    setActiveCategory('All');
+    setActiveNeighbourhood('');
 
     if (params.search) {
       setSearchQuery(params.search);
-      // Free text and a category chip fight each other — a search for "rooftop"
-      // inside category Bar hides rooftop restaurants. Text wins; the chip
-      // resets so the result set matches what the Search screen counted.
-      setActiveCategory('All');
-      setActiveNeighbourhood('');
       navigation.setParams({ search: undefined } as any);
     }
 
@@ -606,7 +604,10 @@ export default function ExploreScreen() {
     }
 
     if (params.neighbourhood) {
-      setActiveNeighbourhood(params.neighbourhood);
+      // An area id ('victoria-island') or name ('Victoria Island').
+      const wanted = params.neighbourhood.toLowerCase();
+      const area = LAGOS_AREAS.find(a => a.id === wanted || a.name.toLowerCase() === wanted);
+      if (area) setActiveNeighbourhood(area.id);
       navigation.setParams({ neighbourhood: undefined } as any);
     }
   }, [route.params]);
@@ -661,17 +662,33 @@ export default function ExploreScreen() {
     ];
   })();
 
+  // Only areas that actually have venues, busiest first, matched the same way
+  // as the area screen (one venue, one area) rather than by raw substring.
+  const neighbourhoods = (() => {
+    const counts = countByArea(venues.map(v => v.location));
+    return [
+      { id: '', label: 'All Areas', icon: 'map-outline' },
+      ...LAGOS_AREAS
+        .filter(a => counts[a.id])
+        .sort((a, b) => counts[b.id] - counts[a.id])
+        .map(a => ({ id: a.id, label: a.name, icon: a.icon as string })),
+    ];
+  })();
+
+  const q = searchQuery.trim().toLowerCase();
   const filteredVenues = venues.filter((v) => {
     const catMatch =
       activeCategory === 'All' || v.category === activeCategory;
     const areaMatch =
-      !activeNeighbourhood ||
-      v.location.toLowerCase().includes(activeNeighbourhood.toLowerCase());
+      !activeNeighbourhood || matchArea(v.location)?.id === activeNeighbourhood;
+    // The same four fields the Search screen queries, category included, so
+    // "Show all 20 venues" opens 20 rather than 18 (audit CORE-09).
     const searchMatch =
-      !searchQuery ||
-      v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (v.description ?? '').toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      v.name.toLowerCase().includes(q) ||
+      (v.location ?? '').toLowerCase().includes(q) ||
+      (v.category ?? '').toLowerCase().includes(q) ||
+      (v.description ?? '').toLowerCase().includes(q);
     return catMatch && areaMatch && searchMatch;
   });
 
@@ -754,16 +771,16 @@ export default function ExploreScreen() {
             style={styles.hScroll}
             contentContainerStyle={styles.hScrollContent}
           >
-            {NEIGHBOURHOODS.map((n) => {
-              const active = activeNeighbourhood === n.key;
+            {neighbourhoods.map((n) => {
+              const active = activeNeighbourhood === n.id;
               return (
                 <TouchableOpacity
-                  key={n.key}
+                  key={n.id || 'all'}
                   style={[
                     styles.neighbourhoodChip,
                     active && { backgroundColor: colors.primary, borderColor: colors.primary },
                   ]}
-                  onPress={() => setActiveNeighbourhood(n.key)}
+                  onPress={() => setActiveNeighbourhood(n.id)}
                 >
                   <Ionicons name={n.icon as any} size={15} color={active ? colors.primary : colors.textSecondary} />
                   <Text
@@ -823,7 +840,7 @@ export default function ExploreScreen() {
                 ? 'All Venues'
                 : activeCategory !== 'All'
                 ? `${activeCategory}s`
-                : NEIGHBOURHOODS.find((n) => n.key === activeNeighbourhood)?.label ?? 'Venues'}
+                : neighbourhoods.find((n) => n.id === activeNeighbourhood)?.label ?? 'Venues'}
             </Text>
             <Text style={styles.venuesCount}>{filteredVenues.length} found</Text>
           </View>

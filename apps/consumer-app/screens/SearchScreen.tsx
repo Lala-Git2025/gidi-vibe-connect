@@ -9,7 +9,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { type as T, space as S, radius as R, gutter, tracking } from '../theme/tokens';
-import { LAGOS_AREAS } from '../lib/areas';
+import { useAreasWithVenues } from '../lib/useAreasWithVenues';
 import {
   useSearch, useRecentSearches, MIN_QUERY_LENGTH, PER_GROUP,
   type SearchResult, type SearchGroup, type ResultKind,
@@ -61,6 +61,7 @@ export default function SearchScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
+  const { areas: areasWithVenues } = useAreasWithVenues();
   const styles = getStyles(colors);
 
   const [query, setQuery] = useState('');
@@ -212,12 +213,15 @@ export default function SearchScreen() {
               </View>
             </View>
 
+            {/* Only areas with venues: a fixed slice of ten included five
+                with none, each opening an empty screen (CORE-12). */}
+            {areasWithVenues.length > 0 && (
             <View style={styles.section}>
               <View style={styles.sectionHead}>
                 <Text style={styles.sectionLabel}>Browse by area</Text>
               </View>
               <View style={styles.chipWrap}>
-                {LAGOS_AREAS.slice(0, 10).map(area => (
+                {areasWithVenues.slice(0, 10).map(area => (
                   <TouchableOpacity
                     key={area.id}
                     style={styles.chip}
@@ -232,6 +236,7 @@ export default function SearchScreen() {
                 ))}
               </View>
             </View>
+            )}
           </>
         )}
 
@@ -276,7 +281,7 @@ export default function SearchScreen() {
           <View key={group.kind} style={styles.section}>
             <View style={styles.sectionHead}>
               <Text style={styles.sectionLabel}>{group.label}</Text>
-              <Text style={styles.sectionCount}>{group.total}</Text>
+              <Text style={styles.sectionCount}>{group.capped ? `${group.total}+` : group.total}</Text>
             </View>
 
             {shown.map(result => (
@@ -313,10 +318,10 @@ export default function SearchScreen() {
                 onPress={() => openOverflow(group)}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel={`Show all ${group.total} ${group.label.toLowerCase()}`}
+                accessibilityLabel={`Show all ${group.capped ? '' : `${group.total} `}${group.label.toLowerCase()}`}
               >
                 <Text style={styles.moreText}>
-                  Show all {group.total} {group.label.toLowerCase()}
+                  Show all {group.capped ? '' : `${group.total} `}{group.label.toLowerCase()}
                 </Text>
                 <Ionicons name="arrow-forward" size={15} color={colors.primary} />
               </TouchableOpacity>

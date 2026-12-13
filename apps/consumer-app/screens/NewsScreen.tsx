@@ -12,6 +12,7 @@ import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { NewsReader } from '../components/NewsReader';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { formatLagos } from '../lib/lagosTime';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -160,7 +161,7 @@ function formatDate(dateString: string): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffHrs  < 24) return `${diffHrs}h ago`;
   if (diffDays <  7) return `${diffDays}d ago`;
-  return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return formatLagos(dateString, { month: 'short', day: 'numeric' }, 'en-US');
 }
 
 function normalizeTitle(t: string): string {

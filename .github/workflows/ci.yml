@@ -74,6 +74,14 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # Run in a zone that is not Lagos's on either side of it: the Lagos-time
+      # helpers exist because the device's zone used to leak into what the app
+      # printed, and a runner on UTC would hide an hour-sized version of that.
+      - name: Tests
+        run: npm test
+        env:
+          TZ: America/Los_Angeles
+
       # Verifies every native dependency is declared and version-aligned — the
       # exact check that would have caught expo-notifications being imported
       # but never added to package.json.

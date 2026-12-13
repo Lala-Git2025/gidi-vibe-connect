@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../config/supabase';
+import { endOfLagosDay, formatLagos, lagosDateKey } from './lagosTime';
 
 /**
  * Venue offers — the consumer half of the business portal's Offers page.
@@ -54,16 +55,18 @@ export const discountBadge = (offer: VenueOffer): string | null => {
 /** "Ends 12 Oct" / "Ends today" / null when open-ended. */
 export const expiryLabel = (offer: VenueOffer): string | null => {
   if (!offer.valid_until) return null;
-  const end = new Date(`${offer.valid_until}T23:59:59`);
-  const days = Math.ceil((end.getTime() - Date.now()) / 86_400_000);
+  // `valid_until` is a Lagos calendar day. Parsed without a zone it ended at
+  // midnight wherever the phone was (CORE-11).
+  const end = endOfLagosDay(offer.valid_until);
+  const days = Math.ceil((end - Date.now()) / 86_400_000);
   if (days <= 0) return 'Ends today';
   if (days === 1) return 'Ends tomorrow';
   if (days <= 7) return `Ends in ${days} days`;
-  return `Ends ${end.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}`;
+  return `Ends ${formatLagos(end, { day: 'numeric', month: 'short' }, 'en-NG')}`;
 };
 
 const isLive = (o: VenueOffer, now = new Date()): boolean => {
-  const today = now.toISOString().slice(0, 10);
+  const today = lagosDateKey(now);
   return o.valid_from <= today && (o.valid_until === null || o.valid_until >= today);
 };
 
