@@ -64,7 +64,7 @@ export const LAGOS_AREAS: LagosArea[] = [
     shortName: 'Ikeja',
     blurb: 'Airport-side entertainment',
     icon: 'airplane',
-    aliases: ['Ikeja', 'Ikeja GRA'],
+    aliases: ['Ikeja', 'Ikeja GRA', 'Alausa', 'Oregun'],
   },
   {
     id: 'yaba',
@@ -72,7 +72,7 @@ export const LAGOS_AREAS: LagosArea[] = [
     shortName: 'Yaba',
     blurb: 'Youth culture and live music',
     icon: 'musical-notes',
-    aliases: ['Yaba'],
+    aliases: ['Yaba', 'Jibowu'],
   },
   {
     id: 'surulere',
@@ -80,7 +80,7 @@ export const LAGOS_AREAS: LagosArea[] = [
     shortName: 'Surulere',
     blurb: 'Local spots and live bands',
     icon: 'mic',
-    aliases: ['Surulere'],
+    aliases: ['Surulere', 'Alaka', 'Itire'],
   },
   {
     id: 'ajah',
@@ -115,7 +115,7 @@ export const LAGOS_AREAS: LagosArea[] = [
     shortName: 'Maryland',
     blurb: 'Mall-side bars and casual dining',
     icon: 'storefront',
-    aliases: ['Maryland'],
+    aliases: ['Maryland', 'Mende'],
   },
 
   // ── Mainland expansion ──────────────────────────────────────────────────
@@ -198,7 +198,7 @@ export const LAGOS_AREAS: LagosArea[] = [
     shortName: 'Isolo',
     blurb: 'Dense mainland eateries and bars',
     icon: 'grid',
-    aliases: ['Isolo'],
+    aliases: ['Isolo', 'Ajao Estate'],
   },
   {
     id: 'oshodi',
@@ -230,7 +230,7 @@ export const LAGOS_AREAS: LagosArea[] = [
     shortName: 'Shomolu',
     blurb: 'Mainland bukas and bars',
     icon: 'storefront',
-    aliases: ['Shomolu', 'Bariga'],
+    aliases: ['Shomolu', 'Somolu', 'Bariga'],
   },
   {
     id: 'epe',

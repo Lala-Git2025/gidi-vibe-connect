@@ -59,6 +59,17 @@
  *   node scripts/venue-discovery-agent.js --area Yaba         # dry run, one area
  *   node scripts/venue-discovery-agent.js --apply             # write
  *   node scripts/venue-discovery-agent.js --apply --area Yaba
+ *   node scripts/venue-discovery-agent.js --missing --save plan.json
+ *                                     # dry run over areas with no venues yet,
+ *                                     # writing the rows it would insert
+ *   node scripts/venue-discovery-agent.js --apply --from plan.json
+ *                                     # insert exactly that reviewed list,
+ *                                     # without searching again
+ *
+ * --save / --from exist because the Places quota on this Google project is
+ * small (three dry runs once exhausted a day of it): a dry run followed by a
+ * real run searched everything twice, and the real run could also come back
+ * with a different list from the one that was reviewed.
  *
  * Required env:
  *   GOOGLE_MAPS_API_KEY   Google Cloud console, Places API (New) enabled,
@@ -70,6 +81,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 dotenv.config();
 
@@ -80,7 +92,13 @@ const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const args        = process.argv.slice(2);
 const APPLY        = args.includes('--apply');
 const ONLY_AREA    = args.includes('--area') ? args[args.indexOf('--area') + 1] : null;
+const MISSING_ONLY = args.includes('--missing');
+const SAVE_PATH    = args.includes('--save') ? args[args.indexOf('--save') + 1] : null;
+const FROM_PATH    = args.includes('--from') ? args[args.indexOf('--from') + 1] : null;
 const MAX_PER_AREA = Number(process.env.DISCOVERY_MAX_PER_AREA || 15);
+// Under this many Google reviews a Lagos listing is often a closed or never-opened
+// place nobody has updated. Override with DISCOVERY_MIN_REVIEWS.
+const MIN_REVIEWS  = Number(process.env.DISCOVERY_MIN_REVIEWS || 30);
 
 const SEARCH_ENDPOINT = 'https://places.googleapis.com/v1/places:searchText';
 const PACE_MS = 300; // Places quotas are generous; this is politeness, not survival.
@@ -92,13 +110,13 @@ const AREAS = [
   { name: 'Lekki',           aliases: ['Lekki', 'Lekki Phase 1', 'Lekki Phase 2', 'Chevron', 'Chevy View'] },
   { name: 'Ikoyi',           aliases: ['Ikoyi'] },
   { name: 'Oniru',           aliases: ['Oniru'] },
-  { name: 'Ikeja',           aliases: ['Ikeja', 'Ikeja GRA'] },
-  { name: 'Yaba',            aliases: ['Yaba'] },
-  { name: 'Surulere',        aliases: ['Surulere'] },
+  { name: 'Ikeja',           aliases: ['Ikeja', 'Ikeja GRA', 'Alausa', 'Oregun'] },
+  { name: 'Yaba',            aliases: ['Yaba', 'Jibowu'] },
+  { name: 'Surulere',        aliases: ['Surulere', 'Alaka', 'Itire'] },
   { name: 'Ajah',            aliases: ['Ajah', 'Sangotedo'] },
   { name: 'Festac',          aliases: ['Festac', 'Festac Town'] },
   { name: 'Lagos Island',    aliases: ['Lagos Island', 'Isale Eko', 'Marina', 'Broad Street'] },
-  { name: 'Maryland',        aliases: ['Maryland'] },
+  { name: 'Maryland',        aliases: ['Maryland', 'Mende'] },
   // Mainland expansion — see the matching comment in apps/consumer-app/lib/areas.ts
   // for why these are here and Oniru/Lagos Island didn't get more neighbours instead.
   { name: 'Opebi',           aliases: ['Opebi', 'Opebi Road'] },
@@ -109,11 +127,11 @@ const AREAS = [
   { name: 'Ilupeju',         aliases: ['Ilupeju'] },
   { name: 'Apapa',           aliases: ['Apapa', 'Apapa GRA'] },
   { name: 'Amuwo Odofin',    aliases: ['Amuwo Odofin', 'Amuwo'] },
-  { name: 'Isolo',           aliases: ['Isolo'] },
+  { name: 'Isolo',           aliases: ['Isolo', 'Ajao Estate'] },
   { name: 'Oshodi',          aliases: ['Oshodi'] },
   { name: 'Agege',           aliases: ['Agege'] },
   { name: 'Ikorodu',         aliases: ['Ikorodu'] },
-  { name: 'Shomolu',         aliases: ['Shomolu', 'Bariga'] },
+  { name: 'Shomolu',         aliases: ['Shomolu', 'Somolu', 'Bariga'] },
   { name: 'Epe',             aliases: ['Epe'] },
 ];
 
@@ -356,17 +374,50 @@ async function main() {
 
   const existingPlaceIds = new Set(existingVenues.filter(v => v.google_place_id).map(v => v.google_place_id));
 
-  const areas = ONLY_AREA ? AREAS.filter(a => a.name.toLowerCase() === ONLY_AREA.toLowerCase()) : AREAS;
+  if (FROM_PATH) {
+    if (!APPLY) {
+      console.error('--from only makes sense with --apply (the saved file already is the dry run).');
+      process.exit(1);
+    }
+    const plan = JSON.parse(readFileSync(FROM_PATH, 'utf8'));
+    let inserted = 0, skipped = 0, failed = 0;
+    for (const { row, photoName } of plan) {
+      if (existingPlaceIds.has(row.google_place_id)) {
+        skipped++;
+        console.log(`  =  ${row.name} — already in venues, skipped`);
+        continue;
+      }
+      const photoUrl = await resolvePhotoUrl(photoName ? { name: photoName } : null);
+      const full = { ...row, professional_media_urls: photoUrl ? [photoUrl] : null, enriched_at: new Date().toISOString() };
+      const { error: insErr } = await supabase.from('venues').insert(full);
+      if (insErr) { failed++; console.log(`  !  ${row.name}: INSERT FAILED ${insErr.message}`); continue; }
+      existingPlaceIds.add(row.google_place_id);
+      inserted++;
+      console.log(`  +  ${row.name}  [${row.category}] ${row.location}${photoUrl ? '' : '  (no photo)'}`);
+      await sleep(PACE_MS);
+    }
+    console.log(`\ninserted ${inserted}, already present ${skipped}, failed ${failed}`);
+    if (failed) process.exit(1);
+    return;
+  }
+
+  // --missing: only areas that hold no venue today, counted the way the app
+  // counts them (one venue, one area, longest alias first).
+  const heldAreas = new Set(existingVenues.map(v => areaFromAddress(v.location)?.name).filter(Boolean));
+  const areas = ONLY_AREA
+    ? AREAS.filter(a => a.name.toLowerCase() === ONLY_AREA.toLowerCase())
+    : MISSING_ONLY ? AREAS.filter(a => !heldAreas.has(a.name)) : AREAS;
   if (ONLY_AREA && areas.length === 0) {
     console.error(`No area named "${ONLY_AREA}". Known areas: ${AREAS.map(a => a.name).join(', ')}`);
     process.exit(1);
   }
 
   console.log(`${APPLY ? 'APPLYING' : 'DRY RUN'} — ${areas.length} area(s), up to ${MAX_PER_AREA} new venues each\n`);
+  const plan = [];
 
   const totals = {
     inserted: 0, alreadySeeded: 0, skippedNoCategory: 0, skippedClosed: 0,
-    duplicateAcrossQueries: 0, reattributed: 0, outOfScope: 0,
+    duplicateAcrossQueries: 0, reattributed: 0, outOfScope: 0, unplaced: 0, skippedFewReviews: 0,
   };
 
   // ── Phase 1: search every in-scope area, attribute every result to its
@@ -409,7 +460,13 @@ async function main() {
           }
         }
 
-        const trueArea = matchedArea || area;
+        // An address that names none of our areas is not filed under the area
+        // being searched: Google's results reach well past the neighbourhood
+        // asked about, and the first --missing dry run filed a Kofo Abayomi
+        // Street bar (Victoria Island) under Festac and an Alausa club (Ikeja)
+        // under Maryland. Unplaced venues are reported, never guessed at.
+        if (!matchedArea) { totals.unplaced++; continue; }
+        const trueArea = matchedArea;
         if (trueArea.name !== area.name) totals.reattributed++;
 
         // A place's true area can fall outside the areas this run is
@@ -444,6 +501,10 @@ async function main() {
 
       if (place.businessStatus && place.businessStatus !== 'OPERATIONAL') {
         totals.skippedClosed++;
+        continue;
+      }
+      if ((place.userRatingCount || 0) < MIN_REVIEWS) {
+        totals.skippedFewReviews++;
         continue;
       }
 
@@ -494,6 +555,7 @@ async function main() {
         row.professional_media_urls ? 'photo' : null,
       ].filter(Boolean).join(', ');
       console.log(`  +  ${row.name}  [${category}]\n       ${bits}`);
+      plan.push({ row: { ...row, professional_media_urls: null, enriched_at: null }, photoName: place.photos?.[0]?.name ?? null });
 
       if (APPLY) {
         const { error: insErr } = await supabase.from('venues').insert(row);
@@ -522,6 +584,8 @@ async function main() {
   console.log(`closed / inactive     ${totals.skippedClosed}`);
   console.log(`duplicate results     ${totals.duplicateAcrossQueries}  (same place, seen again by a later query)`);
   console.log(`reattributed          ${totals.reattributed}  (address said a different area than the query)`);
+  console.log(`under ${MIN_REVIEWS} reviews      ${totals.skippedFewReviews}`);
+  console.log(`unplaced              ${totals.unplaced}  (address names none of our areas; skipped)`);
   if (totals.outOfScope) {
     console.log(`out of scope          ${totals.outOfScope}  (true area wasn't part of this run)`);
   }
@@ -540,6 +604,10 @@ async function main() {
     console.log(`apps/consumer-app/lib/areas.ts and the AREAS array in this file.`);
   }
 
+  if (SAVE_PATH) {
+    writeFileSync(SAVE_PATH, JSON.stringify(plan, null, 2));
+    console.log(`\nSaved ${plan.length} planned rows to ${SAVE_PATH}. Insert exactly these with --apply --from ${SAVE_PATH}.`);
+  }
   if (!APPLY) console.log('\nDry run — nothing written. Re-run with --apply to write.');
 }
 
