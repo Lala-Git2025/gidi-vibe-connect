@@ -53,6 +53,9 @@ export function useBusinessSearch(rawQuery: string) {
           .order('start_date', { ascending: false })
           .limit(5),
       ]);
+      // A failed search is not "no matches" (BIZ-09): the header says so.
+      if (venues.error) throw venues.error;
+      if (events.error) throw events.error;
 
       const hits: SearchHit[] = [
         ...((venues.data ?? []) as any[]).map(v => ({

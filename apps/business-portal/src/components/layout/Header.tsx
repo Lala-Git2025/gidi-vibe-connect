@@ -47,7 +47,7 @@ export function Header({ onOpenMenu }: HeaderProps) {
   const searchInput = useRef<HTMLInputElement>(null);
   const shell = useRef<HTMLDivElement>(null);
 
-  const { data: hits = [], isFetching } = useBusinessSearch(query);
+  const { data: hits = [], isFetching, isError: searchFailed } = useBusinessSearch(query);
   const { data: notifications = [], isError: notificationsFailed, refetch: refetchNotifications } = useNotifications();
   const markRead = useMarkNotificationsRead();
   const unread = notifications.filter(n => !n.is_read).length;
@@ -132,7 +132,10 @@ export function Header({ onOpenMenu }: HeaderProps) {
               {isFetching && hits.length === 0 && (
                 <div className="bp2-popover-empty">Searching…</div>
               )}
-              {!isFetching && hits.length === 0 && (
+              {!isFetching && searchFailed && (
+                <div className="bp2-popover-empty">Search isn't working right now. Try again in a moment.</div>
+              )}
+              {!isFetching && !searchFailed && hits.length === 0 && (
                 <div className="bp2-popover-empty">
                   Nothing of yours matches “{query.trim()}”.
                 </div>

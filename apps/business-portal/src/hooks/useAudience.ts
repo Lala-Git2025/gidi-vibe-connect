@@ -130,10 +130,11 @@ export function useAudience() {
       const members = [...byUser.values()];
       if (members.length > 0) {
         // One round trip for every display name, rather than one per row.
-        const { data: profiles } = await supabase
+        const { data: profiles, error: profilesError } = await supabase
           .from('profiles')
           .select('user_id, full_name, username, avatar_url')
           .in('user_id', members.map(m => m.user_id));
+        if (profilesError) throw profilesError;
 
         const profileMap = new Map((profiles ?? []).map((p: any) => [p.user_id, p]));
         for (const m of members) {
