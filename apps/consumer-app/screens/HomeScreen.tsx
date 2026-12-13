@@ -14,6 +14,7 @@ import { StorySection } from '../components/StorySection';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { lagosClock } from '../lib/lagosTime';
 
 /**
  * Each tile now carries the params that actually filter the destination.
@@ -76,9 +77,10 @@ export default function HomeScreen() {
 
   // The eyebrow used to read "Tonight in Lagos" at every hour, including nine
   // in the morning with "Monday Morning" printed directly underneath it.
+  // Lagos time, not the phone's: it says "in Lagos" right above (CORE-11). A
+  // phone in New York read "This afternoon" at 22:15 in Lagos.
   const getCurrentTimeGreeting = () => {
-    const hour = new Date().getHours();
-    const day = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+    const { hour, weekday: day } = lagosClock();
     if (hour < 12)  return { day, part: 'Morning',   eyebrow: 'This morning in Lagos' };
     if (hour < 17)  return { day, part: 'Afternoon', eyebrow: 'This afternoon in Lagos' };
     if (hour < 21)  return { day, part: 'Evening',   eyebrow: 'Tonight in Lagos' };

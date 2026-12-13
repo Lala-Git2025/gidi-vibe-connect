@@ -26,6 +26,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../config/supabase';
+import { formatLagos, lagosDateKey } from './lagosTime';
 import { LAGOS_AREAS } from './areas';
 
 export type ResultKind = 'venue' | 'area' | 'event' | 'news' | 'person';
@@ -52,6 +53,12 @@ export interface SearchGroup {
    */
   results: SearchResult[];
   total: number;
+  /**
+   * The table returned FETCH_LIMIT rows, so there are probably more than
+   * `total`. Print no number then: "Show all 25 venues" opening a list of 33
+   * is the mismatch CORE-09 was about.
+   */
+  capped: boolean;
   /**
    * A screen that can show this whole group filtered by the same query, for
    * groups whose own screen has a free-text filter. Null means there is no
@@ -301,13 +308,15 @@ const searchPeople = async (q: string): Promise<SearchResult[]> => {
 
 // ── Formatting ──────────────────────────────────────────────────────────────
 
+// In Lagos time: a 21:00 Lagos event read "3:00 PM" on a New York phone, and
+// "Today" meant the phone's today (CORE-11).
 const formatEventDate = (iso: string): string => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const today = new Date();
-  const sameDay = d.toDateString() === today.toDateString();
-  if (sameDay) return `Today, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '';
+  if (lagosDateKey(ms) === lagosDateKey()) {
+    return `Today, ${formatLagos(ms, { hour: 'numeric', minute: '2-digit' }, 'en-US')}`;
+  }
+  return formatLagos(ms, { weekday: 'short', month: 'short', day: 'numeric' }, 'en-US');
 };
 
 const formatNewsDate = (iso: string): string => {
@@ -367,6 +376,7 @@ const group = (results: SearchResult[], q: string): SearchGroup[] => {
         label: GROUP_LABEL[kind],
         results: sorted,
         total: sorted.length,
+        capped: rows.length >= FETCH_LIMIT,
         overflow: sorted.length > PER_GROUP ? overflowFor(kind, q) : null,
       };
     })

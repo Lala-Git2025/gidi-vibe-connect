@@ -8,6 +8,7 @@ import { LoadError } from '../components/LoadError';
 import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useAreasWithVenues } from '../lib/useAreasWithVenues';
 
 interface FriendActivity {
   id: string;
@@ -33,14 +34,6 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 
 
-const NEIGHBORHOOD_GUIDES = [
-  { emoji: '🏝️', label: 'Victoria Island', area: 'Victoria Island' },
-  { emoji: '🌊', label: 'Lekki', area: 'Lekki' },
-  { emoji: '🏢', label: 'Ikoyi', area: 'Ikoyi' },
-  { emoji: '✈️', label: 'Ikeja', area: 'Ikeja' },
-  { emoji: '🎭', label: 'Lagos Island', area: 'Lagos Island' },
-  { emoji: '🏘️', label: 'Surulere', area: 'Surulere' },
-];
 
 const formatTimeAgo = (iso: string) => {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -56,6 +49,7 @@ export default function DiscoverScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
+  const { areas: areasWithVenues } = useAreasWithVenues();
   const [friendsActivity, setFriendsActivity] = useState<FriendActivity[]>([]);
   const [venueCategories, setVenueCategories] = useState<{ category: string; count: number }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -279,21 +273,29 @@ export default function DiscoverScreen() {
             currently does. */}
 
         {/* Neighborhood Guides */}
+        {areasWithVenues.length > 0 && (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Neighborhood Guides</Text>
           <View style={styles.grid}>
-            {NEIGHBORHOOD_GUIDES.map((item, index) => (
+            {/* Areas that have venues, from the data. The fixed six included
+                Lagos Island and Surulere, which hold none, and drew bare
+                emoji against the Ionicons-only rule (audit CORE-12). */}
+            {areasWithVenues.slice(0, 6).map(area => (
               <TouchableOpacity
-                key={index}
+                key={area.id}
                 style={styles.gridItem}
-                onPress={() => (navigation as any).navigate('ExploreArea', { area: item.area })}
+                onPress={() => (navigation as any).navigate('ExploreArea', { area: area.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`${area.name}, ${area.venueCount} venues`}
               >
-                <Text style={styles.gridEmoji}>{item.emoji}</Text>
-                <Text style={styles.gridLabel}>{item.label}</Text>
+                <Ionicons name={area.icon} size={22} color={colors.primary} style={styles.gridIcon} />
+                <Text style={styles.gridLabel}>{area.name}</Text>
+                <Text style={styles.gridCount}>{area.venueCount}</Text>
               </TouchableOpacity>
             ))}
           </View>
         </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -400,11 +402,6 @@ const getStyles = (colors: any) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 8,
-  },
-  gridEmoji: {
-    fontSize: 32,
-    marginBottom: 8,
-    fontFamily: '',
   },
   // Ionicons, per the project convention that UI icons are never bare emoji.
   gridIcon: {
