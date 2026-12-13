@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button';
 import { supabase } from '../lib/supabase';
 import { logAdminAction } from '../lib/audit';
+import { expectChanged } from '../lib/write';
 
 /**
  * The moderation queue over `post_reports`.
@@ -123,7 +124,13 @@ export default function ReportsManager() {
   const setStatus = async (report: ReportRow, status: ReportStatus, action: string) => {
     setBusyId(report.id);
     try {
-      await supabase.from('post_reports').update({ status }).eq('id', report.id);
+      const problem = await expectChanged(
+        supabase.from('post_reports').update({ status }).eq('id', report.id).select('id'),
+      );
+      if (problem) {
+        alert(`Could not mark the report ${status}: ${problem}`);
+        return;
+      }
       await logAdminAction(action, 'post_report', report.id, { reason: report.reason, status });
       await load();
     } finally {

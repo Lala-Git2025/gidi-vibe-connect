@@ -177,6 +177,7 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 - Business portal (`DashboardLayout`) only allows `Business Owner` role
 - RLS policies: owners see/edit own venues; admins can SELECT/UPDATE all venues
 - To make a user admin: `UPDATE profiles SET role = 'Admin' WHERE user_id = '<uuid>';`
+- **Every admin write must confirm it changed something before it is logged (audit ADM-05).** An UPDATE that RLS filters out is not an error: PostgREST answers success with zero rows, so checking `error` alone reports a refused write as done and puts it in `admin_audit_log`. Either ask for the rows back (`.select('id')`) and pass the query to `expectChanged` ([lib/write.ts](apps/admin-portal/src/lib/write.ts)), calling `logAdminAction` only when it returns null, or use an `is_admin()`/`is_super_admin()`-guarded RPC that raises on no match and writes the audit row in the same transaction (`admin_set_post_hidden`, `admin_set_user_role`, `admin_set_feature_flag`). `admin_audit_log.resource_id` is a uuid: pass null for anything that isn't a row id, or the insert is refused.
 
 ## Recent Decisions
 
@@ -451,7 +452,7 @@ Supabase retires the JWT-based `anon` and `service_role` keys at the **end of 20
 ### Consumer App (`apps/consumer-app/config/supabase.ts`)
 - `SUPABASE_URL` — Supabase project URL
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` — optional EAS environment variable; the code falls back to the current publishable key
-- **Minimum version**: feature flag `app.min_version` (`ios_min`, `android_min`, store URLs, `message`), read through `app_requirements()`. While enabled, older store builds show a full-screen update prompt instead of the app. The check fails open (an error or timeout never blocks). Admins can read `feature_flags` but only the service role can write it.
+- **Minimum version**: feature flag `app.min_version` (`ios_min`, `android_min`, store URLs, `message`), read through `app_requirements()`. While enabled, older store builds show a full-screen update prompt instead of the app. The check fails open (an error or timeout never blocks). Admins can read `feature_flags`. Only a Super Admin can switch a flag's `enabled`, through `admin_set_feature_flag` (admin portal Settings); a flag's `value` (here the versions and store URLs) is service-role only.
 
 ### Business Portal (`apps/business-portal/.env`, and each portal's Vercel project)
 - `VITE_SUPABASE_URL`

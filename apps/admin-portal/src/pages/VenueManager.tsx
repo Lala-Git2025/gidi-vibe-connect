@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { logAdminAction } from '../lib/audit';
+import { expectChanged } from '../lib/write';
 import { downloadCsv } from '../lib/csv';
 
 const LAGOS_AREAS = ['Victoria Island', 'Lekki', 'Ikoyi', 'Ikeja', 'Yaba', 'Surulere'];
@@ -101,7 +102,14 @@ export default function VenueManager() {
           promotion_label: 'Sponsored',
         }
       : { is_promoted: false, promoted_until: null };
-    await supabase.from('venues').update(update).eq('id', venue.id);
+    const problem = await expectChanged(
+      supabase.from('venues').update(update).eq('id', venue.id).select('id'),
+    );
+    if (problem) {
+      alert(`Could not ${active ? 'promote' : 'unpromote'} "${venue.name}": ${problem}`);
+      setSavingId(null);
+      return;
+    }
     await logAdminAction(active ? 'promote' : 'unpromote', 'venue', venue.id, {
       name: venue.name,
       ...(active ? { days } : {}),
