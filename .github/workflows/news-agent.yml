@@ -1,10 +1,20 @@
-name: Lagos News Agent (Every Hour)
+name: Lagos News Agent (manual fallback)
 
+# Gidi News is collected and briefed every 30 minutes by the news-ingest edge
+# function on pg_cron (migration 20261213*_news_ingest_cron). This workflow is
+# the fallback for when that is down, and a way to work through a backlog of
+# unbriefed stories larger than the function's dozen per run.
+#
+# It is deliberately not scheduled. GitHub's free tier delivered about a fifth
+# of the hourly runs this was asked for, and two producers would brief the same
+# rows twice on one Gemini free tier.
 on:
-  schedule:
-    # Run every hour (at :00 minutes past the hour)
-    - cron: '0 */1 * * *'
-  workflow_dispatch: # Allow manual trigger
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: 'Most stories the editor briefs in this run'
+        required: false
+        default: '60'
 
 jobs:
   fetch-news:
@@ -20,48 +30,23 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install Puppeteer dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libnss3 \
-            libatk1.0-0 \
-            libatk-bridge2.0-0 \
-            libcups2 \
-            libdrm2 \
-            libxkbcommon0 \
-            libxcomposite1 \
-            libxdamage1 \
-            libxfixes3 \
-            libxrandr2 \
-            libgbm1 \
-            libasound2t64
-
       - name: Install dependencies
         run: npm install
 
-      - name: Verify puppeteer-extra installed
-        run: node -e "require.resolve('puppeteer-extra'); console.log('puppeteer-extra found')"
-
-      - name: Run Lagos News Agent
-        run: node scripts/lagos-news-agent.js
+      # Reads the publishers' RSS feeds (and Pulse's listing pages, which have
+      # no feed) with the same code the edge function runs.
+      - name: Collect stories
+        run: node scripts/lagos-news-agent.js --write
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
-      # Turns what the scraper just collected into briefs read inside the app.
-      # Runs even if the scraper found nothing new, so a backlog from a failed
-      # run still gets worked through.
-      - name: Curate for Gidi News
+      # Runs even if collecting failed, so a backlog still gets worked through.
+      - name: Brief for Gidi News
         if: always()
         run: node scripts/gidi-news-editor-agent.js
         env:
+          NEWS_EDITOR_BATCH: ${{ inputs.batch || '60' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-
-      - name: Log completion
-        run: |
-          echo "✅ News agent completed at $(date)"
-          echo "📰 Next run in 1 hour"

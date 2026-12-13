@@ -66,9 +66,12 @@ const MIN_RELEVANCE = 30;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const REFRESH_INTERVAL   = 60 * 60 * 1000; // auto-refresh every 1 hour
+/** Matches the news-ingest cron, which collects every 30 minutes. */
+const REFRESH_INTERVAL   = 30 * 60 * 1000;
 /**
- * A news feed is only news for a day. Nothing older than this is shown.
+ * A news feed is only news for a day. This is the main list's window; older
+ * stories appear only in the separate "Earlier" section below, and only when
+ * today is thin.
  *
  * This was 168 (seven days), justified in a comment as "a wider window so
  * niche chips have content" — and the numbers say that trade never paid. Of
@@ -83,6 +86,19 @@ const REFRESH_INTERVAL   = 60 * 60 * 1000; // auto-refresh every 1 hour
  */
 const MAX_AGE_HOURS      = 24;
 const BREAKING_AGE_HOURS = 3;              // articles < 3 h old = "Breaking"
+/**
+ * When the list being looked at (All, or one chip) holds fewer than
+ * THIN_FEED stories from today, an "Earlier" section follows it with up to
+ * BACKFILL_CAP stories from the last BACKFILL_HOURS. The main list stays
+ * today-only, so nothing old is passed off as new: the older stories sit
+ * under their own heading and each card carries its age ("2d ago").
+ *
+ * Added 2026-12-13, when the 24-hour list held 7 stories. A busy day never
+ * shows the section; a quiet one no longer looks broken.
+ */
+const BACKFILL_HOURS     = 72;
+const THIN_FEED          = 10;
+const BACKFILL_CAP       = 20;
 /**
  * Refetch on focus if the loaded feed is older than this. The screen stays
  * mounted in the navigator, so the mount-time fetch plus an hourly interval
@@ -120,6 +136,8 @@ const SOURCE_MAP: Record<string, string> = {
   'dailypost.ng':         'Daily Post',
   'instablog9ja.com':     'Instablog9ja',
   'notjustok.com':        'NotJustOK',
+  'nairametrics.com':     'Nairametrics',
+  'businessday.ng':       'BusinessDay',
   'thenationonlineng.net':'The Nation',
   'channelstv.com':       'Channels TV',
   'thisdaylive.com':      'ThisDay',
@@ -133,6 +151,8 @@ const SOURCE_ALIASES: Record<string, string> = {
   'Punch': 'The Punch',
   'Legit.ng Nigeria': 'Legit.ng',
   'Legit.ng Entertainment': 'Legit.ng',
+  'Pulse Entertainment': 'Pulse Nigeria',
+  'Pulse Nigeria Lagos': 'Pulse Nigeria',
 };
 
 function getSourceName(source: string | undefined, url: string | undefined): string {
@@ -300,7 +320,9 @@ export default function NewsScreen() {
     isRefresh ? setRefreshing(true) : setLoading(true);
 
     try {
-      const cutoff = new Date(Date.now() - MAX_AGE_HOURS * 60 * 60 * 1000).toISOString();
+      // The whole backfill window in one read; the screen splits it into
+      // today and earlier below.
+      const cutoff = new Date(Date.now() - BACKFILL_HOURS * 60 * 60 * 1000).toISOString();
 
       const { data, error } = await supabase
         .from('news')
@@ -308,9 +330,11 @@ export default function NewsScreen() {
         .not('external_url', 'is', null)
         .eq('is_active', true)
         .is('duplicate_of', null)             // one story, once — the agent marks repeats
-        .gte('publish_date', cutoff)          // last MAX_AGE_HOURS
+        .gte('publish_date', cutoff)          // last BACKFILL_HOURS
         .order('publish_date', { ascending: false })
-        .limit(200);
+        // Newest first, so if three days ever exceed this it is the oldest
+        // backfill that drops, never today's stories.
+        .limit(300);
 
       if (error) {
         console.error('[News] fetch error:', error);
@@ -335,8 +359,7 @@ export default function NewsScreen() {
             || 'city',
           featured_image_url: proxyImage(item.featured_image_url),
         }));
-      const deduped = deduplicateNews(curated).slice(0, 80);
-      setNews(deduped);
+      setNews(deduplicateNews(curated));
       setLastUpdated(new Date());
       setLoadFailed(false);
     } catch (err) {
@@ -372,9 +395,9 @@ export default function NewsScreen() {
    * Chips come from the stories that actually loaded, never from the full
    * taxonomy. Same rule Explore and Discover already follow: a chip that
    * leads to an empty list is worse than no chip, because it reads as a
-   * broken screen rather than a quiet news day. Inside 24 hours most of the
-   * taxonomy is empty on any given day, and the old seven-day window was only
-   * concealing that by reaching back far enough to find one match.
+   * broken screen rather than a quiet news day. They count the earlier
+   * stories too: a chip with nothing today is still thin, so it always opens
+   * onto its "Earlier" section and never onto an empty list.
    */
   const availableCategories = useMemo(() => {
     const present = new Set(news.map(item => item.category));
@@ -394,8 +417,14 @@ export default function NewsScreen() {
     activeCategory === 'All' || item.category === activeCategory
   );
 
-  const breaking = filtered.filter(item => hoursAgo(item.publish_date) <= BREAKING_AGE_HOURS);
-  const latest   = filtered.filter(item => hoursAgo(item.publish_date) >  BREAKING_AGE_HOURS);
+  // Capped as the whole feed used to be: this is a ScrollView, not a
+  // virtualised list, and 80 is more than a busy day brings.
+  const today    = filtered.filter(item => hoursAgo(item.publish_date) <= MAX_AGE_HOURS).slice(0, 80);
+  const breaking = today.filter(item => hoursAgo(item.publish_date) <= BREAKING_AGE_HOURS);
+  const latest   = today.filter(item => hoursAgo(item.publish_date) >  BREAKING_AGE_HOURS);
+  const earlier  = today.length < THIN_FEED
+    ? filtered.filter(item => hoursAgo(item.publish_date) > MAX_AGE_HOURS).slice(0, BACKFILL_CAP)
+    : [];
 
   // Opens the in-app reader. Was Linking.openURL — every tap left the app.
   const openArticle = (item: NewsItem) => setReading(item);
@@ -418,7 +447,7 @@ export default function NewsScreen() {
   }, [route.params]);
 
   // The story is not necessarily in `news`: the feed only loads the last
-  // MAX_AGE_HOURS and drops anything below the relevance floor, while search
+  // BACKFILL_HOURS and drops anything below the relevance floor, while search
   // deliberately applies neither. So a miss fetches the single row rather than
   // failing silently, which is what "open the thing I just tapped" requires.
   useEffect(() => {
@@ -457,6 +486,45 @@ export default function NewsScreen() {
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
+  // One row of the vertical list, shared by "Latest News" and "Earlier".
+  const renderRow = (article: NewsItem, testID: string) => (
+    <TouchableOpacity
+      key={article.id}
+      testID={testID}
+      style={styles.latestCard}
+      onPress={() => openArticle(article)}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityLabel={article.title}
+    >
+      {/* Thumbnail */}
+      {article.featured_image_url && !brokenImages.has(article.featured_image_url) ? (
+        <Image
+          source={{ uri: article.featured_image_url }}
+          style={styles.latestThumb}
+          resizeMode="cover"
+          onError={() => markBroken(article.featured_image_url!)}
+        />
+      ) : (
+        <View style={[styles.latestThumb, styles.latestThumbFallback]}>
+          <Ionicons name="newspaper" size={32} color={colors.textSecondary} />
+        </View>
+      )}
+
+      {/* Text */}
+      <View style={styles.latestContent}>
+        <View style={styles.latestMeta}>
+          <Text style={styles.latestCat}>{categoryLabel(article.category).toUpperCase()}</Text>
+          <Text style={styles.latestTime}>{formatDate(article.publish_date)}</Text>
+        </View>
+        <Text style={styles.latestTitle} numberOfLines={2}>{article.title}</Text>
+        <Text style={styles.latestSource} numberOfLines={1}>
+          {getSourceName(article.source, article.external_url)}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
@@ -485,7 +553,7 @@ export default function NewsScreen() {
             </View>
             {lastUpdated && (
               <Text style={styles.lastUpdatedText}>
-                Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · hourly
+                Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · every 30 min
               </Text>
             )}
           </View>
@@ -528,16 +596,15 @@ export default function NewsScreen() {
           <View style={styles.emptyState}>
             <Ionicons name="mail-open-outline" size={52} color={colors.textSecondary} />
             {/*
-              With a 24-hour window this is now a reachable state on a quiet
-              news day, not only a signal that something broke. So it names
-              the window: nothing today reads very differently from nothing
-              ever, and only one of the two is worth worrying about.
+              A quiet day no longer lands here: it shows the "Earlier"
+              section instead. This is three days with nothing, which means
+              the collector has stopped, so it names the window and does not
+              promise that a pull will fix it.
             */}
-            <Text style={styles.emptyTitle}>Nothing new in the last 24 hours</Text>
+            <Text style={styles.emptyTitle}>No stories in the last three days</Text>
             <Text style={styles.emptySubtitle}>
-              Gidi News only carries today's stories, so this empties out on a quiet day.{'\n'}
-              Pull down to refresh — new stories arrive hourly from Pulse, The Punch,
-              BellaNaija and more.
+              Gidi checks Pulse, The Punch, BellaNaija and more every 30 minutes.
+              New stories will show here as soon as they arrive.
             </Text>
           </View>
         ) : (
@@ -606,43 +673,23 @@ export default function NewsScreen() {
                   <Text style={styles.sectionTitle}>Latest News</Text>
                   <Text style={styles.sectionCount}>{latest.length} articles</Text>
                 </View>
-                {latest.map((article, i) => (
-                  <TouchableOpacity
-                    key={article.id}
-                    testID={`news-card-${i}`}
-                    style={styles.latestCard}
-                    onPress={() => openArticle(article)}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                    accessibilityLabel={article.title}
-                  >
-                    {/* Thumbnail */}
-                    {article.featured_image_url && !brokenImages.has(article.featured_image_url) ? (
-                      <Image
-                        source={{ uri: article.featured_image_url }}
-                        style={styles.latestThumb}
-                        resizeMode="cover"
-                        onError={() => markBroken(article.featured_image_url!)}
-                      />
-                    ) : (
-                      <View style={[styles.latestThumb, styles.latestThumbFallback]}>
-                        <Ionicons name="newspaper" size={32} color={colors.textSecondary} />
-                      </View>
-                    )}
+                {latest.map((article, i) => renderRow(article, `news-card-${i}`))}
+              </View>
+            )}
 
-                    {/* Text */}
-                    <View style={styles.latestContent}>
-                      <View style={styles.latestMeta}>
-                        <Text style={styles.latestCat}>{categoryLabel(article.category).toUpperCase()}</Text>
-                        <Text style={styles.latestTime}>{formatDate(article.publish_date)}</Text>
-                      </View>
-                      <Text style={styles.latestTitle} numberOfLines={2}>{article.title}</Text>
-                      <Text style={styles.latestSource} numberOfLines={1}>
-                        {getSourceName(article.source, article.external_url)}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+            {/* ── Earlier (only when today is thin) ── */}
+            {earlier.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>Earlier</Text>
+                  <Text style={styles.sectionCount}>last 3 days · {earlier.length}</Text>
+                </View>
+                <Text style={styles.sectionNote}>
+                  {today.length === 0
+                    ? 'Nothing new in the last 24 hours. These are from the days before.'
+                    : 'A quiet day so far. These are from the days before.'}
+                </Text>
+                {earlier.map((article, i) => renderRow(article, `news-earlier-${i}`))}
               </View>
             )}
           </>
@@ -730,6 +777,7 @@ const getStyles = (colors: any) => StyleSheet.create({
   },
   sectionTitle: { fontSize: 18, fontWeight: 'bold', color: colors.text },
   sectionCount: { fontSize: 12, color: colors.textSecondary },
+  sectionNote: { fontSize: 13, color: colors.textSecondary, paddingHorizontal: 16, marginTop: -4, marginBottom: 12 },
 
   // Breaking badge in section header
   breakingBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },

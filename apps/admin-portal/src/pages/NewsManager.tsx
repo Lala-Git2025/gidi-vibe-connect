@@ -10,9 +10,10 @@ import { expectChanged } from '../lib/write';
 /**
  * Oversight of the Gidi News feed.
  *
- * ~38,500 rows and growing hourly, so this page never tries to show the
- * archive — it shows the window the app actually reads (the last 24 hours,
- * since NewsScreen's MAX_AGE_HOURS became 24) plus a search across everything.
+ * Thousands of rows and growing every 30 minutes, so this page never tries to
+ * show the archive — it shows the window the app actually reads (the last 3
+ * days: NewsScreen lists today, and adds an "Earlier" section from the two
+ * days before when today is thin) plus a search across everything.
  * An admin list that paginates 38,500 rows is a list nobody uses.
  *
  * `is_active` is the kill switch: the consumer feed filters on it, so flipping
@@ -37,7 +38,7 @@ interface NewsRow {
 type Scope = 'live' | 'uncurated' | 'low_relevance' | 'hidden';
 
 const SCOPES: Array<{ key: Scope; label: string; hint: string }> = [
-  { key: 'live',           label: 'In the app',     hint: 'Last 24h, active, not a duplicate' },
+  { key: 'live',           label: 'In the app',     hint: 'Last 3 days, active, not a duplicate' },
   { key: 'uncurated',      label: 'Awaiting Gidi',  hint: 'The editor agent has not reached these' },
   { key: 'low_relevance',  label: 'Below the floor', hint: 'Scored under 30 — hidden from the feed' },
   { key: 'hidden',         label: 'Switched off',    hint: 'is_active = false' },
@@ -53,7 +54,8 @@ export default function NewsManager() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const dayAgo = new Date(Date.now() - 24 * 3600_000).toISOString();
+    // NewsScreen's BACKFILL_HOURS: the oldest story the app can show.
+    const since = new Date(Date.now() - 72 * 3600_000).toISOString();
 
     let query = supabase
       .from('news')
@@ -71,11 +73,11 @@ export default function NewsManager() {
       // specific story needs to find it wherever it is.
       query = query.or(`title.ilike.%${term}%,gidi_headline.ilike.%${term}%`);
     } else if (scope === 'live') {
-      query = query.gte('publish_date', dayAgo).eq('is_active', true).is('duplicate_of', null);
+      query = query.gte('publish_date', since).eq('is_active', true).is('duplicate_of', null);
     } else if (scope === 'uncurated') {
-      query = query.gte('publish_date', dayAgo).is('gidi_headline', null);
+      query = query.gte('publish_date', since).is('gidi_headline', null);
     } else if (scope === 'low_relevance') {
-      query = query.gte('publish_date', dayAgo).lt('relevance', 30);
+      query = query.gte('publish_date', since).lt('relevance', 30);
     } else {
       query = query.eq('is_active', false);
     }

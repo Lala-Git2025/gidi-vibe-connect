@@ -39,9 +39,9 @@ gidi-vibe-connect/
 │           └── components/    # DashboardLayout, Sidebar, Header
 ├── supabase/
 │   ├── migrations/            # All DB migrations (timestamped)
-│   └── functions/             # Edge functions (create-venue, delete-account, live-traffic, lagos-traffic, media-cleanup, agent-runner)
+│   └── functions/             # Edge functions (create-venue, delete-account, live-traffic, lagos-traffic, news-ingest, media-cleanup, agent-runner)
 └── scripts/
-    └── lagos-news-agent.js    # Auto news scraper (GitHub Actions every 1h, macOS launchd every 3h)
+    └── lagos-news-agent.js    # Manual twin of the news-ingest edge function (pg_cron runs that every 30 min)
 ```
 
 ## Key Screens (Consumer App)
@@ -182,6 +182,15 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 - **Every admin write must confirm it changed something before it is logged (audit ADM-05).** An UPDATE that RLS filters out is not an error: PostgREST answers success with zero rows, so checking `error` alone reports a refused write as done and puts it in `admin_audit_log`. Either ask for the rows back (`.select('id')`) and pass the query to `expectChanged` ([lib/write.ts](apps/admin-portal/src/lib/write.ts)), calling `logAdminAction` only when it returns null, or use an `is_admin()`/`is_super_admin()`-guarded RPC that raises on no match and writes the audit row in the same transaction (`admin_set_post_hidden`, `admin_set_user_role`, `admin_set_feature_flag`). `admin_audit_log.resource_id` is a uuid: pass null for anything that isn't a row id, or the insert is refused.
 
 ## Recent Decisions
+
+### December 2026
+- **Gidi News reads publishers' RSS feeds, every 30 minutes on pg_cron (2026-12-13)**: [_shared/gidi-news.js](supabase/functions/_shared/gidi-news.js), [news-ingest](supabase/functions/news-ingest/index.ts), migration `20261213034513_news_ingest_pg_cron`, `MAX_AGE_HOURS`/`BACKFILL_HOURS` in [NewsScreen](apps/consumer-app/screens/NewsScreen.tsx). Report: the news was thin and late. The app's 24-hour list held 7 stories.
+  - **Three causes, none of them visible as an error.** GitHub delivered the hourly workflow 7 to 16 hours apart (two or three runs a day), so stories arrived in half-day lumps. The page scraper had 14 sources and only 5 had produced anything in a week: redesigned sites matched no selector and returned nothing, silently. And it sent a desktop-Chrome User-Agent, falling back to a headless browser with a stealth plugin on a 403.
+  - **Feeds, not page scraping.** A feed is what a publisher offers for exactly this, carries the real publish time and survives a redesign. 10 feeds plus Pulse's two listing pages (Pulse has no feed; each link ends in its UTC publish time). **Every request says who it is** (`GidiConnectNewsBot/1.0`); Instablog9ja, The Guardian, Vanguard, TheCable and TechCabal refuse that and are left out, not worked around. Same rule as the events agent.
+  - **One module, two runtimes.** Parsing, the Lagos filter, the Gemini prompt and the row shapes live in `_shared/gidi-news.js`, which the edge function and both Node scripts import. Same rules as `lagos-corridors.js`: no `require`, `process`, `node:` or Deno globals, **and no HTML or XML parser** (feeds and pages are read with regular expressions), so the function and a manual run cannot treat a story differently.
+  - **A run collects, inserts and briefs.** The unique index on `external_url` skips stories already held (feeds' `utm_` parameters are stripped first, or every Punch story would be "new" each time), then up to 12 unbriefed stories are briefed inside a 100 s budget. First run: 83 s, 44 new, 12 briefed, nothing failed, every brief from the full article text.
+  - **The app reads 3 days and shows today.** The main list stays the last 24 hours. When the list being looked at (All or one chip) has fewer than 10 stories today, an **"Earlier"** section follows with up to 20 from the two days before, each dated. It is called "Earlier" and not "Earlier this week" because on a Monday it reaches back to Friday. The admin News page's "In the app" view widened to 3 days to match.
+  - **The GitHub workflow is manual-only now and the Mac's launchd job is unloaded**: two producers would brief the same rows twice on one Gemini free tier. `workflow_dispatch` runs the same scripts, for when pg_cron or the function is down or a backlog needs clearing.
 
 ### October 2026
 - **News and traffic were both "running fine" and both starved (2026-10-08)** — [lagos-news-agent.js](scripts/lagos-news-agent.js), migration `20261009000000`, [live-traffic](supabase/functions/live-traffic/index.ts). Report: "gidi news and traffic are not updating as scheduled." Three unrelated faults, and **every status surface said success throughout** — the GitHub runs were green, pg_cron logged 144 consecutive successes, and the news agent printed "✅ SUCCESS" on every run.
@@ -438,8 +447,10 @@ npm run dev               # http://localhost:3002
 # Database
 npx supabase db push      # Apply pending migrations
 
-# News agent (manual)
-node scripts/lagos-news-agent.js
+# News (pg_cron runs the news-ingest function every 30 min; these are the manual fallback)
+node scripts/lagos-news-agent.js           # dry run: what the feeds offer now
+node scripts/lagos-news-agent.js --write   # insert it
+node scripts/gidi-news-editor-agent.js     # brief a backlog (NEWS_EDITOR_BATCH, default 60)
 ```
 
 ## Environment Variables
