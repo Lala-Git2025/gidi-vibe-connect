@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, Eye, Calendar, MapPin, Rocket, Download } from 'lucide-react';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
@@ -28,13 +29,18 @@ const dayName = today.toLocaleDateString('en-US', { weekday: 'long' });
 const monthName = today.toLocaleDateString('en-US', { month: 'long' });
 const dayNum = today.getDate();
 
+/** Recent activity shows this many, and "Show more" widens it in place. */
+const ACTIVITY_PREVIEW = 5;
+const ACTIVITY_MORE = 25;
+
 export default function Dashboard() {
   const navigate = useNavigate();
+  const [showMoreActivity, setShowMoreActivity] = useState(false);
   const { profile, subscription } = useBusinessAuth();
   const venueStatsQ = useVenueStats();
   const eventStatsQ = useEventStats();
   const weeklyViewsQ = useWeeklyViews();
-  const activityQ = useVenueActivity();
+  const activityQ = useVenueActivity(showMoreActivity ? ACTIVITY_MORE : ACTIVITY_PREVIEW);
   const checkInsQ = useCheckInStats();
   const venueGrowthQ = useVenueGrowth();
   const { data: venueStats, isLoading: loadingVenueStats } = venueStatsQ;
@@ -178,14 +184,10 @@ export default function Dashboard() {
       </div>
 
       {/* Body two-col */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 360px',
-          gap: 20,
-        }}
-        className="dashboard-grid"
-      >
+      {/* Columns come from .dashboard-grid in index.css: side by side on a
+          wide screen, stacked below it. A fixed 360px column here squeezed
+          the chart to 0px on a phone (BIZ-07). */}
+      <div className="dashboard-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div className="bp2-card" style={{ padding: 24 }}>
             <div
@@ -321,12 +323,19 @@ export default function Dashboard() {
             }}
           >
             <div className="bp2-section-title">Recent activity</div>
-            <button
-              className="bp2-btn bp2-btn-ghost"
-              style={{ height: 28, padding: '0 10px', fontSize: 12 }}
-            >
-              View all →
-            </button>
+            {/* Was "View all →" with no handler. There is no separate
+                activity page, so it widens this list instead; it shows only
+                when a full preview suggests there is more. */}
+            {(showMoreActivity || (activity ?? []).length >= ACTIVITY_PREVIEW) && (
+              <button
+                className="bp2-btn bp2-btn-ghost"
+                style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+                onClick={() => setShowMoreActivity(v => !v)}
+                aria-expanded={showMoreActivity}
+              >
+                {showMoreActivity ? 'Show less' : 'Show more'}
+              </button>
+            )}
           </div>
           <div style={{ padding: '6px 0' }}>
             {loadingActivity ? (

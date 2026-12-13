@@ -25,9 +25,6 @@ export default function Settings() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState('');
 
-  // Notifications
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [eventReminders, setEventReminders] = useState(true);
 
   useEffect(() => {
     if (!user) return;
@@ -260,24 +257,26 @@ export default function Settings() {
             Notifications
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {[
-            { label: 'Email notifications', sublabel: 'Receive updates about your venues and events', value: emailNotifications, onChange: setEmailNotifications },
-            { label: 'Event reminders', sublabel: 'Get reminded 24h before your events start', value: eventReminders, onChange: setEventReminders },
-          ].map(({ label, sublabel, value, onChange }) => (
-            <div key={label} className="flex items-center justify-between py-2">
-              <div>
-                <p className="text-sm font-medium">{label}</p>
-                <p className="text-xs text-muted-foreground">{sublabel}</p>
-              </div>
-              <button
-                onClick={() => onChange(!value)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${value ? 'bg-primary' : 'bg-muted'}`}
-              >
-                <span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${value ? 'translate-x-6' : 'translate-x-1'}`} />
-              </button>
-            </div>
-          ))}
+        {/*
+          This held two switches, "Email notifications" and "Event reminders",
+          that only flipped local state: nothing saved them, and nothing sends
+          either kind of email (BIZ-10). Owners believed they would be emailed.
+          Until there is a sender, the card says what does notify them: the
+          bell, fed by database triggers on these four events.
+        */}
+        <CardContent className="space-y-3 text-sm">
+          <p>
+            Your notifications appear under the bell at the top of the portal. You get one when:
+          </p>
+          <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+            <li>someone reviews one of your venues</li>
+            <li>someone RSVPs to one of your events</li>
+            <li>your venue gets its first check-in of the day</li>
+            <li>a verification request is approved or declined</li>
+          </ul>
+          <p className="text-muted-foreground">
+            Email notifications and event reminders aren't available yet.
+          </p>
         </CardContent>
       </Card>
 

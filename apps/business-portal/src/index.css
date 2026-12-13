@@ -476,3 +476,18 @@
      360px anchor it no longer has. */
   .bp2-popover { min-width: 0; }
 }
+
+/* Dashboard body: the chart and quick actions beside the activity panel on a
+   wide screen, stacked below it. This was an inline
+   'minmax(0, 1fr) 360px', which on a phone squeezed the chart column to 0px
+   and scrolled the page sideways (BIZ-07). 1200px because the 256px sidebar
+   is beside the content from 768px: at a 1200px window the left column still
+   gets about 500px. */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+@media (min-width: 1200px) {
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr) 360px; }
+}

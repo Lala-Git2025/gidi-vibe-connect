@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
 
@@ -406,10 +406,12 @@ export function useWeeklyViews() {
     queryFn: async () => {
       if (!user) throw new Error('User not authenticated');
 
-      const { data: venues } = await supabase
+      const { data: venues, error: venuesError } = await supabase
         .from('venues')
         .select('id')
         .eq('owner_id', user.id);
+      // A failed lookup is not "no venues": that would chart zeros (BIZ-09).
+      if (venuesError) throw venuesError;
 
       const venueIds = (venues ?? []).map((v: { id: string }) => v.id);
       const empty = { current: Array(7).fill(0), previous: Array(7).fill(0), total: 0 };
@@ -454,13 +456,22 @@ export function useVenueActivity(limit = 5) {
 
   return useQuery({
     queryKey: ['venue-activity', user?.id, limit],
+    // Widening the list keeps the current rows on screen while the longer
+    // one loads, rather than flashing "Loading activity…".
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       if (!user) throw new Error('User not authenticated');
 
-      const [{ data: venues }, { data: events }] = await Promise.all([
+      const [venuesRes, eventsRes] = await Promise.all([
         supabase.from('venues').select('id, name').eq('owner_id', user.id),
         supabase.from('events').select('id, title').eq('organizer_id', user.id),
       ]);
+      // Every lookup here throws on failure, so the panel says "Couldn't load"
+      // instead of "No activity yet" (BIZ-09).
+      if (venuesRes.error) throw venuesRes.error;
+      if (eventsRes.error) throw eventsRes.error;
+      const venues = venuesRes.data;
+      const events = eventsRes.data;
 
       const venueIds = (venues ?? []).map((v: any) => v.id);
       const eventIds = (events ?? []).map((e: any) => e.id);
@@ -501,6 +512,9 @@ export function useVenueActivity(limit = 5) {
               .limit(limit)
           : Promise.resolve({ data: [] as any[] }),
       ]);
+      for (const res of [checkIns, reviews, rsvps] as { error?: unknown }[]) {
+        if (res.error) throw res.error;
+      }
 
       const rows = [
         ...(checkIns.data ?? []).map((r: any) => ({
@@ -533,10 +547,11 @@ export function useVenueActivity(limit = 5) {
 
       // Resolve display names in one round-trip.
       const userIds = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
-      const { data: profiles } = await supabase
+      const { data: profiles, error: profilesError } = await supabase
         .from('profiles')
         .select('user_id, full_name')
         .in('user_id', userIds);
+      if (profilesError) throw profilesError;
       const nameMap = new Map((profiles ?? []).map((p: any) => [p.user_id, p.full_name]));
 
       return rows.map(r => ({ ...r, who: nameMap.get(r.user_id) || 'Someone' }));
@@ -563,10 +578,12 @@ export function useCheckInStats() {
     queryFn: async () => {
       if (!user) throw new Error('User not authenticated');
 
-      const { data: venues } = await supabase
+      const { data: venues, error: venuesError } = await supabase
         .from('venues')
         .select('id')
         .eq('owner_id', user.id);
+      // A failed lookup is not "no venues": that would chart zeros (BIZ-09).
+      if (venuesError) throw venuesError;
 
       const venueIds = (venues ?? []).map((v: { id: string }) => v.id);
       const empty = { total: 0, previous: 0, deltaPct: null as number | null, series: [] as number[] };
