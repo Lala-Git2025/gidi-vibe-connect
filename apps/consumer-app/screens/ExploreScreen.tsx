@@ -50,9 +50,22 @@ interface Venue {
   is_verified: boolean;
   /** 0 or null when nobody has rated it yet; render through hasRating(). */
   rating: number | null;
+  /** Set on venues found through Google Places; their details are Google's. */
+  google_place_id?: string | null;
 }
 
 // ── Constants ────────────────────────────────────────────────────────────────
+
+// Postgres jsonb keeps object keys sorted by length, so opening hours came back
+// as Friday, Monday, Sunday, Tuesday… Put them back in week order, Monday first.
+const WEEK_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const orderedHours = (hours: Record<string, string>): [string, string][] => {
+  const rank = (day: string) => {
+    const i = WEEK_ORDER.indexOf(day.trim().toLowerCase());
+    return i === -1 ? WEEK_ORDER.length : i;
+  };
+  return Object.entries(hours).sort(([a], [b]) => rank(a) - rank(b));
+};
 
 // Neighbourhood chips are derived from the venues loaded (see `neighbourhoods`
 // below), like the category chips. The fixed list of eight offered Surulere,
@@ -164,7 +177,9 @@ function VenueDetailModal({
   const handleDirections = () => {
     trackVenueEvent(venue.id, 'direction_clicks');
     const query = encodeURIComponent(venue.address || `${venue.name}, ${venue.location}, Lagos`);
-    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
+    // A Google place id opens that exact listing rather than an address search.
+    const place = venue.google_place_id ? `&query_place_id=${encodeURIComponent(venue.google_place_id)}` : '';
+    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}${place}`);
   };
 
   const handleWebsite = () => {
@@ -341,6 +356,18 @@ function VenueDetailModal({
               </Text>
             </TouchableOpacity>
 
+            {/* Venues found through Google Places carry Google's rating, hours
+                and phone number, and Google's terms ask for that to be
+                credited where it is shown. */}
+            {venue.google_place_id ? (
+              <View style={modalStyles.sourceRow}>
+                <Ionicons name="logo-google" size={12} color={colors.textSecondary} />
+                <Text style={[modalStyles.sourceText, { color: colors.textSecondary }]}>
+                  Rating, hours and contact details from Google Maps
+                </Text>
+              </View>
+            ) : null}
+
             {/* Description */}
             {venue.description ? (
               <Text style={modalStyles.description}>{venue.description}</Text>
@@ -373,7 +400,7 @@ function VenueDetailModal({
             {venue.opening_hours && Object.keys(venue.opening_hours).length > 0 && (
               <View style={modalStyles.hoursSection}>
                 <Text style={modalStyles.sectionLabel}>Opening Hours</Text>
-                {Object.entries(venue.opening_hours).map(([day, hours]) => (
+                {orderedHours(venue.opening_hours).map(([day, hours]) => (
                   <View key={day} style={modalStyles.hoursRow}>
                     <Text style={[modalStyles.hoursDay, { color: colors.textSecondary }]}>{day}</Text>
                     <Text style={[modalStyles.hoursTime, { color: colors.text }]}>{hours}</Text>
@@ -620,7 +647,7 @@ export default function ExploreScreen() {
           'id, name, description, location, address, category, ' +
           'professional_media_urls, contact_phone, contact_email, ' +
           'website_url, instagram_url, opening_hours, price_range, ' +
-          'features, is_verified, rating'
+          'features, is_verified, rating, google_place_id'
         )
         .order('rating', { ascending: false, nullsFirst: false });
 
@@ -1189,6 +1216,8 @@ const getModalStyles = (colors: any) =>
     locationRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 14 },
     locationIcon: { fontSize: 14, marginRight: 4, marginTop: 1, fontFamily: '' },
     locationText: { fontSize: 14, flex: 1, lineHeight: 20, textDecorationLine: 'underline' },
+    sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -6, marginBottom: 14 },
+    sourceText: { fontSize: 12 },
 
     description: {
       fontSize: 14,
