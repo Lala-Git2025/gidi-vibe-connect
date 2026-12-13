@@ -4,7 +4,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button';
 import { supabase } from '../lib/supabase';
 import { useAdminAuth } from '../contexts/AdminAuthContext';
-import { logAdminAction } from '../lib/audit';
 
 /**
  * Platform settings — in practice, the `feature_flags` table.
@@ -15,8 +14,11 @@ import { logAdminAction } from '../lib/audit';
  * dashboard, which means the person most likely to need the kill switch in a
  * hurry had the slowest route to it.
  *
- * Toggling is restricted to Super Admin here AND in RLS. The client check is
- * an affordance; the policy is the boundary.
+ * Toggling is restricted to Super Admin here AND in the database: the only
+ * write path is `admin_set_feature_flag`, which checks is_super_admin(). The
+ * client check is an affordance; the function is the boundary. It changes
+ * `enabled` only; a flag's `value` (the cost cap, minimum app versions) is
+ * still service-role only.
  */
 
 interface Flag {
@@ -53,20 +55,18 @@ export default function Settings() {
     setError(null);
     try {
       const next = !flag.enabled;
-      const { error: err } = await supabase
-        .from('feature_flags')
-        .update({ enabled: next, updated_at: new Date().toISOString() })
-        .eq('key', flag.key);
-
+      // There is no UPDATE policy on feature_flags, so a direct update matched
+      // zero rows and every switch snapped back (audit ADM-05). The function
+      // checks for a Super Admin, flips `enabled` and writes the audit row in
+      // one transaction; it raises rather than changing nothing quietly.
+      const { error: err } = await supabase.rpc('admin_set_feature_flag', {
+        p_key: flag.key,
+        p_enabled: next,
+      });
       if (err) {
-        // Almost always RLS refusing a non-Super-Admin. Say so plainly rather
-        // than leaving the switch looking broken.
         setError(`Could not change ${flag.key}: ${err.message}`);
         return;
       }
-      await logAdminAction(next ? 'enable_flag' : 'disable_flag', 'feature_flag', flag.key, {
-        key: flag.key, enabled: next,
-      });
       await load();
     } finally {
       setBusyKey(null);

@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { supabase } from '../lib/supabase';
 import { logAdminAction } from '../lib/audit';
+import { expectChanged } from '../lib/write';
 
 /**
  * Oversight of the Gidi News feed.
@@ -90,7 +91,13 @@ export default function NewsManager() {
   const toggleActive = async (row: NewsRow) => {
     setBusyId(row.id);
     try {
-      await supabase.from('news').update({ is_active: !row.is_active }).eq('id', row.id);
+      const problem = await expectChanged(
+        supabase.from('news').update({ is_active: !row.is_active }).eq('id', row.id).select('id'),
+      );
+      if (problem) {
+        alert(`Could not ${row.is_active ? 'hide' : 'restore'} this story: ${problem}`);
+        return;
+      }
       await logAdminAction(row.is_active ? 'hide_news' : 'unhide_news', 'news', row.id, {
         title: row.gidi_headline ?? row.title,
       });

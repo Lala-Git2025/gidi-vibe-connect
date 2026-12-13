@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { logAdminAction } from '../lib/audit';
+import { expectChanged } from '../lib/write';
 import { downloadCsv } from '../lib/csv';
 import { MetricCard } from '../components/ui/metric-card';
 import { AreaChart, BarChart, DonutChart } from '../components/ui/charts';
@@ -296,11 +297,14 @@ export default function Overview() {
     try {
       const { error } = await supabase.rpc('refresh_trending_venues');
       if (error) throw error;
-      await logAdminAction('refresh', 'trending_venues', 'materialized_view', {
+      // resource_id is a uuid column; the old 'materialized_view' string was
+      // refused, so this action never reached the log.
+      await logAdminAction('refresh', 'trending_venues', null, {
         name: 'trending_venues',
       });
     } catch (err) {
       console.error('Refresh failed:', err);
+      alert(`Could not refresh the trending list: ${(err as { message?: string })?.message ?? String(err)}`);
     } finally {
       setRefreshing(false);
     }
@@ -310,11 +314,13 @@ export default function Overview() {
   const handleReviewReport = async (reportId: string) => {
     setReviewingId(reportId);
     try {
-      const { error } = await supabase
-        .from('post_reports')
-        .update({ status: 'reviewed' })
-        .eq('id', reportId);
-      if (error) throw error;
+      const problem = await expectChanged(
+        supabase.from('post_reports').update({ status: 'reviewed' }).eq('id', reportId).select('id'),
+      );
+      if (problem) {
+        alert(`Could not mark the report reviewed: ${problem}`);
+        return;
+      }
       await logAdminAction('approve', 'post_report', reportId, { target: 'reviewed' });
       setReports(prev => prev.filter(r => r.id !== reportId));
     } catch (err) {
