@@ -18,7 +18,7 @@
       "backgroundColor": "#FFFFFF"
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.femola.consumerapp",
       "appleTeamId": "NVPBNA3JJC",
       "infoPlist": {

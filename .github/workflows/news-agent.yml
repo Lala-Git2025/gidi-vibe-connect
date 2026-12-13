@@ -1,7 +1,7 @@
 name: Lagos News Agent (manual fallback)
 
 # Gidi News is collected and briefed every 30 minutes by the news-ingest edge
-# function on pg_cron (migration 20261213*_news_ingest_cron). This workflow is
+# function on pg_cron (migration 20261213034513_news_ingest_pg_cron). This workflow is
 # the fallback for when that is down, and a way to work through a backlog of
 # unbriefed stories larger than the function's dozen per run.
 #

@@ -42,9 +42,10 @@ function SocialTab() {
 function AppNavigator() {
   const navigationRef = useNavigationContainerRef();
 
-  // On every auth change: tag crash reports with the account (id only) and
-  // register the Expo push token. Both are idempotent — the token insert is
-  // UNIQUE(user_id, expo_token) on the DB side — so no dedup logic here.
+  // On every auth change, tag crash reports with the account (id only). The
+  // push token is registered at startup and on sign-in only, not on the
+  // hourly TOKEN_REFRESHED event; it is idempotent either way (UNIQUE(user_id,
+  // expo_token)), and it never prompts (see lib/pushNotifications.ts).
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -53,9 +54,9 @@ function AppNavigator() {
       identifyUser(session?.user?.id ?? null);
       if (session?.user) registerForPushNotifications(session.user.id);
     })();
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       identifyUser(session?.user?.id ?? null);
-      if (session?.user) registerForPushNotifications(session.user.id);
+      if (event === 'SIGNED_IN' && session?.user) registerForPushNotifications(session.user.id);
     });
     return () => { cancelled = true; sub.subscription.unsubscribe(); };
   }, []);
