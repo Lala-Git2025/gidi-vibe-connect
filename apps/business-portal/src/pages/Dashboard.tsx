@@ -12,6 +12,7 @@ import { useEventStats } from '../hooks/useEvents';
 import { downloadCsv, datedFilename } from '../lib/csv';
 import { StatCard } from '../components/ui/stat-card';
 import { AreaChart } from '../components/ui/charts';
+import { LoadErrorBanner } from '../components/LoadErrorBanner';
 
 // Compact relative time for the activity feed ("8m", "3h", "2d").
 function timeAgo(iso: string): string {
@@ -30,12 +31,25 @@ const dayNum = today.getDate();
 export default function Dashboard() {
   const navigate = useNavigate();
   const { profile, subscription } = useBusinessAuth();
-  const { data: venueStats, isLoading: loadingVenueStats } = useVenueStats();
-  const { data: eventStats, isLoading: loadingEventStats } = useEventStats();
-  const { data: weeklyViews } = useWeeklyViews();
-  const { data: activity, isLoading: loadingActivity } = useVenueActivity();
-  const { data: checkIns, isLoading: loadingCheckIns } = useCheckInStats();
-  const { data: venueGrowth } = useVenueGrowth();
+  const venueStatsQ = useVenueStats();
+  const eventStatsQ = useEventStats();
+  const weeklyViewsQ = useWeeklyViews();
+  const activityQ = useVenueActivity();
+  const checkInsQ = useCheckInStats();
+  const venueGrowthQ = useVenueGrowth();
+  const { data: venueStats, isLoading: loadingVenueStats } = venueStatsQ;
+  const { data: eventStats, isLoading: loadingEventStats } = eventStatsQ;
+  const { data: weeklyViews } = weeklyViewsQ;
+  const { data: activity, isLoading: loadingActivity } = activityQ;
+  const { data: checkIns, isLoading: loadingCheckIns } = checkInsQ;
+  const { data: venueGrowth } = venueGrowthQ;
+
+  // A failed query used to render as 0 views, 0 venues and "No activity yet"
+  // (BIZ-09). Say that something failed, so a zero below is never mistaken
+  // for a real one.
+  const queries = [venueStatsQ, eventStatsQ, weeklyViewsQ, activityQ, checkInsQ, venueGrowthQ];
+  const anyFailed = queries.some(q => q.isError);
+  const retryFailed = () => queries.filter(q => q.isError).forEach(q => q.refetch());
 
   /**
    * Export the figures actually on this page. A sparkline a reader cannot get
@@ -67,6 +81,13 @@ export default function Dashboard() {
 
   return (
     <div style={{ padding: '4px 0' }}>
+      {anyFailed && (
+        <LoadErrorBanner
+          message="Some of your figures couldn't load, so a zero below may not be real."
+          onRetry={retryFailed}
+        />
+      )}
+
       {/* Page header */}
       <div
         style={{
@@ -310,6 +331,10 @@ export default function Dashboard() {
           <div style={{ padding: '6px 0' }}>
             {loadingActivity ? (
               <div style={{ padding: '20px', fontSize: 13, color: '#9CA3AF' }}>Loading activity…</div>
+            ) : activityQ.isError ? (
+              <div style={{ padding: '20px', fontSize: 13, color: '#991B1B' }}>
+                Couldn't load recent activity.
+              </div>
             ) : (activity ?? []).length === 0 ? (
               <div style={{ padding: '20px', fontSize: 13, color: '#9CA3AF' }}>
                 No activity yet. Check-ins, reviews, and RSVPs on your venues and events will show up

@@ -363,14 +363,19 @@ export function useVenueStats() {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
+      // A failed venue lookup used to become an empty id list, so the views
+      // card read 0 instead of failing (BIZ-09).
+      const { data: owned, error: ownedError } = await supabase
+        .from('venues')
+        .select('id')
+        .eq('owner_id', user.id);
+      if (ownedError) throw ownedError;
+
       const { data: analyticsData, error: analyticsError } = await supabase
         .from('venue_analytics')
         .select('profile_views, venue_id')
         .gte('date', thirtyDaysAgo.toISOString().split('T')[0])
-        .in(
-          'venue_id',
-          (await supabase.from('venues').select('id').eq('owner_id', user.id)).data?.map((v: { id: string }) => v.id) ?? []
-        );
+        .in('venue_id', (owned ?? []).map((v: { id: string }) => v.id));
 
       if (analyticsError) throw analyticsError;
 

@@ -368,10 +368,14 @@ export function useEventRsvpCounts() {
     queryFn: async (): Promise<Record<string, number>> => {
       if (!user) return {};
 
-      const { data: events } = await supabase
+      // Both failures used to return {}, which the Events list drew as
+      // "0 RSVPs" on every event (BIZ-09). Throw, and let the page say the
+      // counts are unavailable.
+      const { data: events, error: eventsError } = await supabase
         .from('events')
         .select('id')
         .eq('organizer_id', user.id);
+      if (eventsError) throw eventsError;
 
       const ids = (events ?? []).map((e: { id: string }) => e.id);
       if (ids.length === 0) return {};
@@ -380,7 +384,7 @@ export function useEventRsvpCounts() {
         .from('event_rsvps')
         .select('event_id, status')
         .in('event_id', ids);
-      if (error) return {};
+      if (error) throw error;
 
       const counts: Record<string, number> = {};
       for (const row of (data ?? []) as any[]) {

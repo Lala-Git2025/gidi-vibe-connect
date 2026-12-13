@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { ShieldCheck, Hourglass, XCircle, Loader2 } from 'lucide-react';
 import { useBusinessAuth } from '../contexts/BusinessAuthContext';
 import { supabase } from '../lib/supabase';
+import { LoadErrorBanner } from '../components/LoadErrorBanner';
 
 interface VerificationRow {
   id: string;
@@ -20,6 +21,7 @@ export default function Verification() {
   const { user, profile } = useBusinessAuth();
   const [request, setRequest] = useState<VerificationRow | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Form state
   const [businessName, setBusinessName] = useState('');
@@ -33,14 +35,18 @@ export default function Verification() {
 
   const fetchRequest = async () => {
     if (!user) return;
-    const { data } = await supabase
+    setLoading(true);
+    const { data, error } = await supabase
       .from('verification_requests')
       .select('id, status, rejection_reason, created_at, reviewed_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    setRequest(data ?? null);
+    // A failed read used to look like "no request yet" and showed the submit
+    // form again, inviting a duplicate request (BIZ-09).
+    setLoadError(error ? error.message : null);
+    setRequest(error ? null : data ?? null);
     setLoading(false);
   };
 
@@ -77,6 +83,18 @@ export default function Verification() {
 
   if (loading) {
     return <div className="py-12 text-center text-muted-foreground">Loading…</div>;
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6 max-w-2xl">
+        <h1 className="text-3xl font-bold tracking-tight">Verification</h1>
+        <LoadErrorBanner
+          message={`Couldn't check your verification status: ${loadError}`}
+          onRetry={fetchRequest}
+        />
+      </div>
+    );
   }
 
   // Already submitted — show status

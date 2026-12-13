@@ -58,13 +58,17 @@ function useOffers() {
     queryKey: ['offers', user?.id],
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
+      // A failed venue lookup used to become an empty id list, and so an
+      // empty offers list: "No offers yet" for an owner who has some (BIZ-09).
+      const { data: owned, error: venuesError } = await supabase
+        .from('venues')
+        .select('id')
+        .eq('owner_id', user.id);
+      if (venuesError) throw venuesError;
       const { data, error } = await supabase
         .from('venue_offers')
         .select('*, venues(name)')
-        .in(
-          'venue_id',
-          (await supabase.from('venues').select('id').eq('owner_id', user.id)).data?.map((v) => v.id) ?? []
-        )
+        .in('venue_id', (owned ?? []).map((v) => v.id))
         .order('created_at', { ascending: false });
       if (error) throw error;
       return data as Offer[];
@@ -88,11 +92,15 @@ function useCreateOffer() {
 function useDeleteOffer() {
   const queryClient = useQueryClient();
   return useMutation({
+    // A write RLS filters out succeeds with zero rows, so ask for the row back
+    // and treat none as a failure rather than refreshing into the same state.
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('venue_offers').delete().eq('id', id);
+      const { data, error } = await supabase.from('venue_offers').delete().eq('id', id).select('id');
       if (error) throw error;
+      if (!data?.length) throw new Error('The offer was not deleted. It may already be gone.');
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['offers'] }),
+    onError: (err: Error) => alert(`Could not delete the offer: ${err.message}`),
   });
 }
 
@@ -100,17 +108,19 @@ function useToggleOffer() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase.from('venue_offers').update({ is_active }).eq('id', id);
+      const { data, error } = await supabase.from('venue_offers').update({ is_active }).eq('id', id).select('id');
       if (error) throw error;
+      if (!data?.length) throw new Error('Nothing was changed.');
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['offers'] }),
+    onError: (err: Error, vars) => alert(`Could not ${vars.is_active ? 'activate' : 'pause'} the offer: ${err.message}`),
   });
 }
 
 export default function Offers() {
   const { subscription } = useBusinessAuth();
   const canCreateOffers = subscription?.can_create_offers ?? false;
-  const { data: offers, isLoading } = useOffers();
+  const { data: offers, isLoading, error: offersError, refetch } = useOffers();
   const { data: venues } = useVenues();
   const createOffer = useCreateOffer();
   const deleteOffer = useDeleteOffer();
@@ -142,29 +152,38 @@ export default function Offers() {
     }
   };
 
-  if (!canCreateOffers) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">Offers & Promotions</h1>
-          <p className="text-muted-foreground mt-1">Create exclusive deals for your customers</p>
-        </div>
-        <Card className="border-yellow-500/30 bg-yellow-50/50">
-          <CardContent className="py-12 text-center">
-            <Lock className="w-12 h-12 text-yellow-500 mx-auto mb-4" />
-            <h2 className="text-xl font-bold mb-2">Premium Feature</h2>
-            <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Offers & Promotions are available on the Premium and Enterprise plans. Upgrade to create exclusive deals that appear on your venue profile in the app.
+  // Only creating an offer needs Premium. Offers an owner already has stay
+  // visible after a downgrade, with pause and delete, because they keep
+  // showing in the app; the database leaves UPDATE and DELETE open for exactly
+  // this (BIZ-08). The whole page used to be replaced by the upgrade screen.
+  const hasOffers = !!offers && offers.length > 0;
+  const upgradeCard = (compact: boolean) => (
+    <Card className="border-yellow-500/30 bg-yellow-50/50">
+      <CardContent className={compact ? 'py-5' : 'py-12 text-center'}>
+        <div className={compact ? 'flex items-start gap-4' : ''}>
+          <Lock className={compact ? 'w-6 h-6 text-yellow-500 shrink-0 mt-0.5' : 'w-12 h-12 text-yellow-500 mx-auto mb-4'} />
+          <div className="flex-1">
+            <h2 className={compact ? 'font-semibold mb-1' : 'text-xl font-bold mb-2'}>
+              {compact ? 'New offers need Premium' : 'Premium Feature'}
+            </h2>
+            <p className={compact ? 'text-sm text-muted-foreground mb-3' : 'text-muted-foreground mb-6 max-w-md mx-auto'}>
+              {compact
+                ? 'Your plan no longer includes creating offers. The offers below still show in the app while they are active: you can pause or delete them at any time.'
+                : 'Offers & Promotions are available on the Premium and Enterprise plans. Upgrade to create exclusive deals that appear on your venue profile in the app.'}
             </p>
-            <Button onClick={() => window.location.href = '/subscription'} className="gap-2">
+            <Button
+              size={compact ? 'sm' : 'default'}
+              onClick={() => window.location.href = '/subscription'}
+              className="gap-2"
+            >
               <Tag className="w-4 h-4" />
               Upgrade to Premium
             </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="space-y-6">
@@ -173,7 +192,7 @@ export default function Offers() {
           <h1 className="text-2xl font-bold">Offers & Promotions</h1>
           <p className="text-muted-foreground mt-1">Create exclusive deals visible in the consumer app</p>
         </div>
-        {!showForm && (
+        {canCreateOffers && !showForm && (
           <Button onClick={() => setShowForm(true)} className="gap-2">
             <Plus className="w-4 h-4" />
             New Offer
@@ -181,8 +200,10 @@ export default function Offers() {
         )}
       </div>
 
+      {!canCreateOffers && (hasOffers || offersError) && upgradeCard(true)}
+
       {/* Create form */}
-      {showForm && (
+      {canCreateOffers && showForm && (
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
@@ -292,6 +313,18 @@ export default function Offers() {
         <div className="flex items-center justify-center h-32">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
         </div>
+      ) : offersError ? (
+        <Card>
+          <CardContent className="py-10 text-center">
+            <h3 className="font-semibold mb-1">Couldn't load your offers</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              {offersError instanceof Error ? offersError.message : 'Something went wrong.'}
+            </p>
+            <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+          </CardContent>
+        </Card>
+      ) : !hasOffers && !canCreateOffers ? (
+        upgradeCard(false)
       ) : !offers || offers.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -332,7 +365,9 @@ export default function Offers() {
                       )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      {!expired && (
+                      {/* A downgraded owner can pause but not switch back on:
+                          reactivating is running a Premium offer again. */}
+                      {!expired && (offer.is_active || canCreateOffers) && (
                         <button
                           onClick={() => toggleOffer.mutate({ id: offer.id, is_active: !offer.is_active })}
                           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${offer.is_active ? 'bg-primary' : 'bg-muted'}`}

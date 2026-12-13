@@ -29,7 +29,9 @@ const initialsOf = (name: string) =>
 
 export default function Audience() {
   const navigate = useNavigate();
-  const { data, isLoading } = useAudience();
+  const { data, isLoading, isError, refetch } = useAudience();
+  // A failed load is unknown, not zero: no figures until it succeeds.
+  const shown = (n: number | undefined) => (isLoading || isError ? '—' : (n ?? 0).toLocaleString());
 
   const handleExport = () => {
     downloadCsv<AudienceMember>(
@@ -82,25 +84,25 @@ export default function Audience() {
         <StatCard
           hero
           title="People reached"
-          value={isLoading ? '—' : (data?.totalPeople ?? 0).toLocaleString()}
+          value={shown(data?.totalPeople)}
           sub="unique visitors"
           icon={Users}
         />
         <StatCard
           title="Repeat visitors"
-          value={isLoading ? '—' : (data?.repeatVisitors ?? 0).toLocaleString()}
+          value={shown(data?.repeatVisitors)}
           sub="checked in more than once"
           icon={Repeat}
         />
         <StatCard
           title="Reviews"
-          value={isLoading ? '—' : (data?.totalReviews ?? 0).toLocaleString()}
+          value={shown(data?.totalReviews)}
           sub={data?.averageRating != null ? `${data.averageRating}★ average` : 'no ratings yet'}
           icon={Star}
         />
         <StatCard
           title="RSVPs"
-          value={isLoading ? '—' : (data?.totalRsvps ?? 0).toLocaleString()}
+          value={shown(data?.totalRsvps)}
           sub="across your events"
           icon={Calendar}
         />
@@ -117,6 +119,15 @@ export default function Audience() {
         {isLoading ? (
           <div style={{ padding: 40, textAlign: 'center', color: '#6B7280', fontSize: 13 }}>
             Loading your audience…
+          </div>
+        ) : isError ? (
+          <div style={{ padding: 40, textAlign: 'center', fontSize: 13 }}>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6, color: '#991B1B' }}>
+              Couldn't load your audience
+            </div>
+            <button className="bp2-btn bp2-btn-secondary" onClick={() => refetch()}>
+              Try again
+            </button>
           </div>
         ) : members.length === 0 ? (
           <div style={{ padding: 48, textAlign: 'center' }}>
