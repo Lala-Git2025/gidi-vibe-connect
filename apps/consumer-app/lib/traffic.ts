@@ -120,9 +120,27 @@ export interface TrafficData {
   all: TrafficReport[];
   /** Timestamp of the most recent report, or null when there are none. */
   newestAt: number | null;
+  /**
+   * Set only when the radio has posted nothing for RADIO_SILENT_MS: when its
+   * last report was, and whose it was. Lets a screen say the feed has gone
+   * quiet instead of silently dropping the section, which made a dead source
+   * look exactly like an empty road network (audit DATA-001).
+   */
+  silent: { since: number; sourceName: string | null } | null;
 }
 
-const EMPTY: TrafficData = { fresh: [], earlier: [], all: [], newestAt: null };
+const EMPTY: TrafficData = { fresh: [], earlier: [], all: [], newestAt: null, silent: null };
+
+/**
+ * The station posts several times a day and goes quiet overnight, so gaps of
+ * ten or eleven hours are normal. A whole day with nothing means the feed is
+ * down, not that the roads are clear.
+ */
+export const RADIO_SILENT_MS = 24 * 60 * 60 * 1000;
+
+/** "17 Nov", in Lagos time, for "no reports since …". */
+export const shortDate = (ms: number): string =>
+  new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' });
 
 export const useTrafficReports = () => {
   const [data, setData] = useState<TrafficData>(EMPTY);
@@ -157,11 +175,28 @@ export const useTrafficReports = () => {
       const fresh = latest.filter(r => isFresh(r, now)).sort(bySeverityThenRecency);
       const earlier = latest.filter(r => !isFresh(r, now)).sort(bySeverityThenRecency);
 
+      // Nothing inside the lookback: find out how long the radio has been
+      // quiet. One row, and only on this path.
+      let silent: TrafficData['silent'] = null;
+      if (latest.length === 0) {
+        const { data: last } = await supabase
+          .from('traffic_reports')
+          .select('source_name, source_published_at, scraped_at')
+          .order('scraped_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (last) {
+          const since = reportedAt(last as TrafficReport);
+          if (now - since > RADIO_SILENT_MS) silent = { since, sourceName: last.source_name ?? null };
+        }
+      }
+
       setData({
         fresh,
         earlier,
         all: [...fresh, ...earlier],
         newestAt: latest.length ? Math.max(...latest.map(reportedAt)) : null,
+        silent,
       });
       setFailed(false);
     } catch (err) {

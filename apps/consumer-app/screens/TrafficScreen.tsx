@@ -12,7 +12,7 @@ import { TrafficRow } from '../components/TrafficRow';
 import { LiveRouteRow } from '../components/LiveRouteRow';
 import { LiveDot } from '../components/LiveDot';
 import {
-  useTrafficReports, useLiveRoutes, trafficHeader, timeAgo,
+  useTrafficReports, useLiveRoutes, trafficHeader, timeAgo, shortDate,
   newestLiveAt, LIVE_STALE_MS,
 } from '../lib/traffic';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
@@ -32,7 +32,7 @@ export default function TrafficScreen() {
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const styles = getStyles(colors);
-  const { fresh, earlier, all, newestAt, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
+  const { fresh, earlier, all, newestAt, silent, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
   const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -131,6 +131,19 @@ export default function TrafficScreen() {
                 <View style={styles.rows}>
                   {routes.map(route => <LiveRouteRow key={route.route_key} route={route} />)}
                 </View>
+              </View>
+            )}
+
+            {/* The radio half has gone quiet for over a day: say so, rather
+                than dropping the section and leaving a dead source looking
+                like clear roads (audit DATA-001). */}
+            {silent && (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>Reported</Text>
+                <Text style={styles.sectionNote}>
+                  No reports from {silent.sourceName ?? 'the traffic radio'} since {shortDate(silent.since)}, so
+                  nothing here says why a road is slow.{routes.length > 0 ? ' The live times above come from Google and are unaffected.' : ''}
+                </Text>
               </View>
             )}
 
