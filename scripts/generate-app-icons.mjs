@@ -40,6 +40,19 @@
  *                     splash.backgroundColor at resizeMode "contain".
  *   favicon.png        256, full bleed, opaque.
  *
+ * And the websites' tab icons (admin and business portals, the landing site),
+ * which had none: both portals still linked Vite's template /vite.svg, a file
+ * that never existed, and their SPA rewrite answered with index.html, so the
+ * browser got a web page where it asked for an image.
+ *
+ *   favicon.svg          rounded white tile, art at 1.25x. The tile keeps the
+ *                        white hub hole meaning something on a dark tab bar.
+ *   favicon.png          64, the same tile, for browsers without SVG icons.
+ *   apple-touch-icon.png 180, full bleed, opaque (iOS rounds it itself).
+ *
+ * `node scripts/generate-app-icons.mjs --web` renders only the web icons, so
+ * the app's committed PNGs are not re-encoded for nothing.
+ *
  * The art is drawn on transparency and the white comes from the surrounding
  * surface, so the same source serves the bled and unbled variants. Keep
  * `splash.backgroundColor` and `adaptiveIcon.backgroundColor` at #FFFFFF in
@@ -51,12 +64,14 @@
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(resolve(HERE, '../package.json'));
 const puppeteer = require('puppeteer');
 const OUT = resolve(HERE, '../apps/consumer-app/assets');
+const WEB_OUT = ['admin-portal/public', 'business-portal/public', 'landing'].map((d) => resolve(HERE, '../apps', d));
+const WEB_ONLY = process.argv.includes('--web');
 
 // Brand gold is the hub and nothing else. The four spokes take the other
 // hues, each picked to hold its own against white at tile size — nothing
@@ -86,13 +101,13 @@ const ART = `
   <circle cx="${C[0]}" cy="${C[1]}" r="${HUB}" fill="${GOLD}"/>
   <circle cx="${C[0]}" cy="${C[1]}" r="${HUB_HOLE}" fill="#FFFFFF"/>`;
 
-const svg = ({ bleed = true, scale = 1, size = 1024 }) => {
+const svg = ({ bleed = true, scale = 1, size = 1024, radius = 0 }) => {
   // Art bounding box is x 184–861, y 161–859; its centre is (522, 510), not
   // (512, 512) — scaling about the canvas centre would drift it off-axis.
   const placed = scale === 1 ? ART
     : `<g transform="translate(512 512) scale(${scale}) translate(-522 -510)">${ART}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-  ${bleed ? '<rect width="1024" height="1024" fill="#FFFFFF"/>' : ''}
+  ${bleed ? `<rect width="1024" height="1024" rx="${radius}" fill="#FFFFFF"/>` : ''}
   ${placed}
 </svg>`;
 };
@@ -100,12 +115,24 @@ const svg = ({ bleed = true, scale = 1, size = 1024 }) => {
 // Add a `{ file, size, opaque, bg, svg }` entry to render a proof at any size —
 // `bg` composites a transparent layer over a colour, which is how the Android
 // foreground gets checked against adaptiveIcon.backgroundColor.
-const JOBS = [
+const TAB_ICON = svg({ bleed: true, radius: 224, scale: 1.25 });
+
+const APP_JOBS = [
   { file: `${OUT}/icon.png`, size: 1024, opaque: true, svg: svg({ bleed: true }) },
   { file: `${OUT}/adaptive-icon.png`, size: 1024, opaque: false, svg: svg({ bleed: false, scale: 0.60 }) },
   { file: `${OUT}/splash-icon.png`, size: 1284, opaque: false, svg: svg({ bleed: false, scale: 0.52 }) },
   { file: `${OUT}/favicon.png`, size: 256, opaque: true, svg: svg({ bleed: true }) },
 ];
+const WEB_JOBS = WEB_OUT.flatMap((dir) => [
+  { file: `${dir}/favicon.png`, size: 64, opaque: false, svg: TAB_ICON },
+  { file: `${dir}/apple-touch-icon.png`, size: 180, opaque: true, svg: svg({ bleed: true }) },
+]);
+const JOBS = WEB_ONLY ? WEB_JOBS : [...APP_JOBS, ...WEB_JOBS];
+
+for (const dir of WEB_OUT) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, 'favicon.svg'), TAB_ICON);
+}
 
 const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
 for (const job of JOBS) {
@@ -125,5 +152,8 @@ for (const job of JOBS) {
 }
 await browser.close();
 
-writeFileSync(resolve(OUT, 'icon-source.svg'), svg({ bleed: true }));
-console.log('wrote icon-source.svg');
+if (!WEB_ONLY) {
+  writeFileSync(resolve(OUT, 'icon-source.svg'), svg({ bleed: true }));
+  console.log('wrote icon-source.svg');
+}
+console.log(`wrote favicon.svg to ${WEB_OUT.length} sites`);
