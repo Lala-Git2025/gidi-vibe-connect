@@ -29,6 +29,7 @@ import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
 import { useOnReconnect } from '../lib/useConnectivity';
+import { useAuthUserId } from '../lib/authUser';
 
 const { width, height } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -136,7 +137,7 @@ function VenueDetailModal({
     setReviewComment('');
 
     // Track profile view as soon as the modal mounts for a new venue.
-    // Fire-and-forget; runs for guests too (anon role can call the RPC).
+    // Fire-and-forget; signed-in users only (see lib/analytics.ts).
     if (venue) trackVenueEvent(venue.id, 'profile_views');
 
     if (!userId || !venue) return;
@@ -554,17 +555,13 @@ export default function ExploreScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedVenue, setSelectedVenue] = useState<Venue | null>(null);
-  const [userId, setUserId] = useState<string | null>(null);
+  // Follows sign-in, sign-out and account switches. Read once on mount, it
+  // kept the launch-time account: after a switch, check-ins and reviews went
+  // out under the previous user's id and RLS refused them.
+  const userId = useAuthUserId() ?? null;
 
   const [fontsLoaded] = useFonts({ Orbitron_700Bold, Orbitron_900Black });
   const styles = useMemo(() => getStyles(colors), [colors]);
-
-  // Auth check once on mount — session doesn't change without a sign-in flow.
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) setUserId(session.user.id);
-    });
-  }, []);
 
   // Refetch venues on every focus so newly-promoted / newly-created venues
   // appear without requiring a pull-to-refresh.

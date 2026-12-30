@@ -44,5 +44,5 @@ appId: com.femola.consumerapp
 # Stories accept video, so the same helper must offer "Take photo or video"
 # here rather than the photo-only wording the post composer gets.
 - tapOn: "Home"
-- tapOn: "My Vibe"
+- tapOn: "My Vibe.*"
 - takeScreenshot: shot-03-story-source-chooser

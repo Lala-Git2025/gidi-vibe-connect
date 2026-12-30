@@ -1737,6 +1737,10 @@ export default function SocialScreen() {
         style={styles.content}
         contentContainerStyle={{ paddingBottom: tabBarSpace + (showFab ? 64 : 0) }}
         showsVerticalScrollIndicator={false}
+        // With the keyboard up after a post or people search, the default
+        // spends the first tap on a result closing the keyboard, so a row
+        // needed two taps to open.
+        keyboardShouldPersistTaps="handled"
         onScroll={currentView === 'feed' || currentView === 'community' ? feedWindow.onScroll : undefined}
         scrollEventThrottle={feedWindow.scrollEventThrottle}
         refreshControl={
@@ -2016,6 +2020,8 @@ export default function SocialScreen() {
                       textStyle={styles.actionText}
                     />
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Comments, ${post.comments_count || 0}`}
                       style={styles.actionButton}
                       onPress={() => openComments(post)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

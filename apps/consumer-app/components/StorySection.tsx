@@ -314,7 +314,12 @@ export const StorySection = () => {
             const ownIdx = userGroups.findIndex((g) => g.user_id === currentUserId);
             if (ownIdx < 0) {
               return (
-                <TouchableOpacity style={styles.storyItem} onPress={handleCreateStory}>
+                <TouchableOpacity
+                  style={styles.storyItem}
+                  onPress={handleCreateStory}
+                  accessibilityRole="button"
+                  accessibilityLabel="My Vibe, add a vibe"
+                >
                   <PolishedRing kind="add" rotation={ringRotation} seen={false}>
                     <View style={styles.addInner}>
                       <Ionicons name="add" size={28} color={colors.primary} />
@@ -329,6 +334,8 @@ export const StorySection = () => {
               <TouchableOpacity
                 style={styles.storyItem}
                 onPress={() => setSelectedGroupIndex(ownIdx)}
+                accessibilityRole="button"
+                accessibilityLabel="My Vibe, view your vibes"
               >
                 <View style={styles.ringWrap}>
                   <PolishedRing kind={own.is_creator ? 'creator' : 'peer'} rotation={ringRotation} seen={false}>
@@ -367,6 +374,9 @@ export const StorySection = () => {
                 key={group.user_id}
                 style={styles.storyItem}
                 onPress={() => setSelectedGroupIndex(idx)}
+                accessibilityRole="button"
+                // Without a label the avatar's initial was read first: "Q, QA Tester B".
+                accessibilityLabel={`${group.full_name}'s vibe${group.has_unseen ? ', new' : ''}`}
               >
                 <View style={styles.ringWrap}>
                   <PolishedRing kind={kind} rotation={ringRotation} seen={!group.has_unseen}>

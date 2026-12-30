@@ -69,3 +69,10 @@ tap followed by an unchanged screenshot.
 - `takeScreenshot` paths must be bare names. Absolute paths are rejected as
   resolving outside the run's output folder.
 - Only one iOS simulator runtime is kept installed; each is roughly 8 GB.
+- **A playing vibe never settles.** Before each tap Maestro waits for the
+  screen to stop changing, and the vibe viewer's progress bar changes it until
+  the vibe ends, so `tapOn` by text after opening one lands about 8 seconds
+  later, on Home (a vibe lasts 5). Open it and tap its controls by `point`
+  with `waitToSettleTimeoutMs: 200` and `retryTapIfNoChange: false`, and never
+  put `waitForAnimationToEnd` inside the viewer. The `…` button sits at
+  `81%,10%` on an iPhone 17.
