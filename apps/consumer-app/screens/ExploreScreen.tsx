@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -557,7 +557,7 @@ export default function ExploreScreen() {
   const [userId, setUserId] = useState<string | null>(null);
 
   const [fontsLoaded] = useFonts({ Orbitron_700Bold, Orbitron_900Black });
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   // Auth check once on mount — session doesn't change without a sign-in flow.
   useEffect(() => {

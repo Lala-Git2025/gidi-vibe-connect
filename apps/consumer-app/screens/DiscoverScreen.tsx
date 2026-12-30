@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -56,7 +56,7 @@ export default function DiscoverScreen() {
   // Failed loads, kept apart from "nothing yet" so neither reads as empty.
   const [activityFailed, setActivityFailed] = useState(false);
   const [categoriesFailed, setCategoriesFailed] = useState(false);
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   useEffect(() => {
     fetchFriendsActivity();

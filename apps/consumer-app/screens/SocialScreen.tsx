@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useCallback, type ReactNode, useMemo } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput,
   ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Platform,
@@ -28,6 +28,7 @@ import { SocialDrawer, DrawerView } from '../components/SocialDrawer';
 import { Appear, PressScale, Pulse, RotatingText, prefersReducedMotion } from '../components/Motion';
 import { CommunityIcon } from '../components/CommunityIcon';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useRenderWindow } from '../lib/renderWindow';
 import {
   FeedLane,
   FeedPost,
@@ -37,6 +38,7 @@ import {
   approveFollowRequest,
   declineFollowRequest,
   fetchDiscoverFeed,
+  FEED_LIMIT,
   fetchFollowRequests,
   fetchFollowStates,
   fetchFollowingFeed,
@@ -299,6 +301,54 @@ const COMPOSER_PROMPTS = [
   'Best small chops you’ve had lately?',
 ];
 
+/** The comment box under the comments sheet. See the note where it is used. */
+function CommentComposer({
+  placeholder,
+  submitting,
+  onSubmit,
+  styles,
+  colors,
+}: {
+  placeholder: string;
+  submitting: boolean;
+  onSubmit: (text: string) => Promise<boolean>;
+  styles: any;
+  colors: any;
+}) {
+  const [text, setText] = useState('');
+  const empty = !text.trim();
+  const send = async () => {
+    if (empty || submitting) return;
+    if (await onSubmit(text)) setText('');
+  };
+  return (
+    <View style={styles.commentInputRow}>
+      <TextInput
+        style={styles.commentInput}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textSecondary}
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={500}
+      />
+      <TouchableOpacity
+        style={[styles.commentSendBtn, (empty || submitting) && styles.commentSendBtnDisabled]}
+        onPress={send}
+        disabled={empty || submitting}
+        accessibilityRole="button"
+        accessibilityLabel="Send comment"
+      >
+        {submitting ? (
+          <ActivityIndicator size="small" color="#000" />
+        ) : (
+          <Ionicons name="send" size={18} color="#000" />
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function SocialScreen() {
   const navigation = useNavigation();
   const route = useRoute();
@@ -336,6 +386,10 @@ export default function SocialScreen() {
   // and a counter so an older load's answer is dropped.
   const fetchFeedPostsRef = useRef<() => Promise<void>>(async () => {});
   const feedRunRef = useRef(0);
+  // Whether the last page came back full, so an older one may exist.
+  const [hasOlderPosts, setHasOlderPosts] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const loadingOlderRef = useRef(false);
   const [loading, setLoading] = useState(true);
   // False until the first feed answer: until then the feed shows placeholder
   // cards rather than claiming there is nothing to see.
@@ -376,14 +430,13 @@ export default function SocialScreen() {
   const [commentsModalPost, setCommentsModalPost] = useState<Post | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
-  const [newComment, setNewComment] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
   // When set, the input posts a reply to this comment instead of a top-level
   // comment. Replies are 1-level deep — reply-to-reply collapses under the
   // same parent (Twitter-style flat thread).
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
 
-  const styles = getStyles(colors, insets);
+  const styles = useMemo(() => getStyles(colors, insets), [colors, insets]);
 
   // ── Tabs: the gold pill slides to the tab you pick ──────────────────
   // A community is reached from Communities, so it keeps that tab lit for
@@ -745,6 +798,7 @@ export default function SocialScreen() {
         const pool = await fetchDiscoverFeed();
         if (isLatest()) {
           setFeedPosts(toScreenPosts(pool));
+          setHasOlderPosts(pool.length >= FEED_LIMIT);
           setFeedReady(true);
         }
         return;
@@ -763,6 +817,7 @@ export default function SocialScreen() {
       }
 
       setFeedPosts(toScreenPosts(posts));
+      setHasOlderPosts(posts.length >= FEED_LIMIT);
       setFeedReady(true);
     } catch (error) {
       console.error('Error fetching posts:', error);
@@ -770,6 +825,39 @@ export default function SocialScreen() {
     }
   };
   fetchFeedPostsRef.current = fetchFeedPosts;
+
+  /**
+   * The next page back, once every loaded post is on screen. Before this the
+   * feed was the newest 50 and anything older could not be reached at all
+   * (audit PERF-03). Pages from the oldest post held, and is dropped if the
+   * feed was reloaded (a lane change, a refresh) while it was on its way.
+   */
+  const loadOlderPosts = async () => {
+    if (!hasOlderPosts || loadingOlderRef.current || feedPosts.length === 0) return;
+    const run = feedRunRef.current;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const oldest = feedPosts.reduce(
+        (min, p) => (new Date(p.created_at).getTime() < new Date(min).getTime() ? p.created_at : min),
+        feedPosts[0].created_at,
+      );
+      const older = lane === 'discover' || !currentUserId
+        ? await fetchDiscoverFeed(oldest)
+        : await fetchFollowingFeed(currentUserId, oldest);
+      if (run !== feedRunRef.current) return;
+      setFeedPosts(prev => {
+        const seen = new Set(prev.map(p => p.id));
+        return [...prev, ...toScreenPosts(older).filter(p => !seen.has(p.id))];
+      });
+      setHasOlderPosts(older.length >= FEED_LIMIT);
+    } catch (error) {
+      console.log('Error loading older posts:', error);
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  };
 
   const handleJoinCommunity = async (communityId: string) => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -1486,16 +1574,17 @@ export default function SocialScreen() {
     }
   };
 
-  const submitComment = async () => {
-    if (!commentsModalPost || !newComment.trim()) return;
+  /** Resolves true when the comment was posted, so the composer can clear. */
+  const submitComment = async (text: string): Promise<boolean> => {
+    if (!commentsModalPost || !text.trim()) return false;
     if (!currentUserId) {
       Alert.alert('Sign In Required', 'Please sign in to comment.');
-      return;
+      return false;
     }
-    if (!(await ensureTermsAccepted(currentUserId))) return;
+    if (!(await ensureTermsAccepted(currentUserId))) return false;
 
     setSubmittingComment(true);
-    const content = newComment.trim();
+    const content = text.trim();
     // When replying-to-a-reply, attach to the same top-level parent so threads
     // stay 1-level deep (Twitter-style). Find the root of the reply chain.
     let parentId: string | null = null;
@@ -1522,7 +1611,6 @@ export default function SocialScreen() {
         avatar_url: currentUserAvatar,
       };
       setComments(prev => [...prev, { ...(inserted as any), profiles: myProfile }]);
-      setNewComment('');
       setReplyingTo(null);
 
       // Optimistically reflect the new count locally. The authoritative
@@ -1533,9 +1621,11 @@ export default function SocialScreen() {
         p.id === commentsModalPost.id ? { ...p, comments_count: newCount } : p
       ));
       setCommentsModalPost(prev => prev ? { ...prev, comments_count: newCount } : null);
+      return true;
     } catch (err) {
       console.error('Submit comment error:', err);
       Alert.alert('Error', 'Failed to post comment. Please try again.');
+      return false;
     } finally {
       setSubmittingComment(false);
     }
@@ -1579,9 +1669,14 @@ export default function SocialScreen() {
     return posts;
   };
 
-  if (!fontsLoaded) return null;
-
   const visiblePosts = getVisiblePosts();
+  // Hooks before the early return below.
+  const feedWindow = useRenderWindow(visiblePosts.length, {
+    resetKey: `${lane}|${currentView}|${selectedCommunityId}|${feedSearch}`,
+    onEnd: loadOlderPosts,
+  });
+
+  if (!fontsLoaded) return null;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -1706,6 +1801,8 @@ export default function SocialScreen() {
         style={styles.content}
         contentContainerStyle={{ paddingBottom: tabBarSpace + (showFab ? 64 : 0) }}
         showsVerticalScrollIndicator={false}
+        onScroll={currentView === 'feed' || currentView === 'community' ? feedWindow.onScroll : undefined}
+        scrollEventThrottle={feedWindow.scrollEventThrottle}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1852,7 +1949,7 @@ export default function SocialScreen() {
                 )}
               </View>
             ) : (
-              visiblePosts.map((post: Post, index: number) => (
+              visiblePosts.slice(0, feedWindow.count).map((post: Post, index: number) => (
                 <Appear key={post.id} index={index} style={styles.postCard}>
                   {/* Post Header */}
                   <View style={styles.postHeader}>
@@ -2001,6 +2098,13 @@ export default function SocialScreen() {
                   </View>
                 </Appear>
               ))
+            )}
+            {feedReady && visiblePosts.length > 0 && feedWindow.count >= visiblePosts.length && (
+              loadingOlder ? (
+                <ActivityIndicator style={styles.feedFooter} color={colors.primary} />
+              ) : !hasOlderPosts ? (
+                <Text style={styles.feedFooterText}>You're all caught up</Text>
+              ) : null
             )}
           </>
         )}
@@ -2523,7 +2627,7 @@ export default function SocialScreen() {
         visible={!!commentsModalPost}
         animationType="slide"
         transparent={true}
-        onRequestClose={() => { setCommentsModalPost(null); setNewComment(''); }}
+        onRequestClose={() => setCommentsModalPost(null)}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -2532,7 +2636,7 @@ export default function SocialScreen() {
           <View style={styles.commentsSheet}>
             {/* Header */}
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => { setCommentsModalPost(null); setNewComment(''); }}>
+              <TouchableOpacity onPress={() => setCommentsModalPost(null)}>
                 <Ionicons name="close" size={22} color={colors.text} />
               </TouchableOpacity>
               <Text style={styles.modalTitle}>
@@ -2630,32 +2734,15 @@ export default function SocialScreen() {
               </View>
             )}
 
-            {/* Input */}
-            <View style={styles.commentInputRow}>
-              <TextInput
-                style={styles.commentInput}
-                placeholder={replyingTo ? `Reply to ${replyingTo.name}...` : 'Add a comment...'}
-                placeholderTextColor={colors.textSecondary}
-                value={newComment}
-                onChangeText={setNewComment}
-                multiline
-                maxLength={500}
-              />
-              <TouchableOpacity
-                style={[
-                  styles.commentSendBtn,
-                  (!newComment.trim() || submittingComment) && styles.commentSendBtnDisabled,
-                ]}
-                onPress={submitComment}
-                disabled={!newComment.trim() || submittingComment}
-              >
-                {submittingComment ? (
-                  <ActivityIndicator size="small" color="#000" />
-                ) : (
-                  <Ionicons name="send" size={18} color="#000" />
-                )}
-              </TouchableOpacity>
-            </View>
+            {/* Input. Its text lives in CommentComposer, so typing redraws the
+                box and not this whole screen and its feed (audit PERF-03). */}
+            <CommentComposer
+              placeholder={replyingTo ? `Reply to ${replyingTo.name}...` : 'Add a comment...'}
+              submitting={submittingComment}
+              onSubmit={submitComment}
+              styles={styles}
+              colors={colors}
+            />
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -2664,6 +2751,13 @@ export default function SocialScreen() {
 }
 
 const getStyles = (colors: any, insets: any) => StyleSheet.create({
+  feedFooter: { marginVertical: 20 },
+  feedFooterText: {
+    textAlign: 'center',
+    color: colors.textSecondary,
+    fontSize: 13,
+    marginVertical: 20,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

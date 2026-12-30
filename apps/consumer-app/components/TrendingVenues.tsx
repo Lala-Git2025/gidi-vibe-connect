@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, Dimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,7 +36,7 @@ interface TrendingVenuesProps {
 export const TrendingVenues = ({ venues, loading, failed = false, onRetry }: TrendingVenuesProps) => {
   const { colors } = useTheme();
   const navigation = useNavigation();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   if (loading) {
     return (
