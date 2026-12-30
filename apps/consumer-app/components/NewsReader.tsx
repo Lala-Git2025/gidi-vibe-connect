@@ -89,7 +89,7 @@ export const NewsReader = ({ item, onClose }: Props) => {
             <>
               {!!item.summary && <Text style={styles.brief}>{item.summary}</Text>}
               <Text style={styles.pending}>
-                Gidi's brief for this story is on its way — it's written within the hour of a story landing.
+                Gidi hasn't briefed this story yet. Until then, this is the publisher's own summary.
               </Text>
             </>
           )}

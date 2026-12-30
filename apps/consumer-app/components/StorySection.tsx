@@ -344,6 +344,8 @@ export const StorySection = () => {
                   </PolishedRing>
                   {/* + overlay so tapping the ring views, tapping the + adds another */}
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Add another vibe"
                     style={styles.addAnotherBadge}
                     onPress={handleCreateStory}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -408,6 +410,8 @@ export const StorySection = () => {
           avatarUrl={userGroups[selectedGroupIndex].avatar_url}
           onClose={handleCloseViewer}
           onStorySeen={handleMarkSeen}
+          viewerId={currentUserId}
+          onBlocked={() => fetchStories(currentUserId)}
         />
       )}
     </>

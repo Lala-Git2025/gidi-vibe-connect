@@ -148,7 +148,7 @@ export const SocialDrawer = ({
           {/* Joined Communities */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionLabel}>YOUR COMMUNITIES</Text>
-            <TouchableOpacity onPress={onCreateCommunity} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create a community" onPress={onCreateCommunity} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
             </TouchableOpacity>
           </View>

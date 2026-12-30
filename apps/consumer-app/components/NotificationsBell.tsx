@@ -205,7 +205,7 @@ const Bell = () => {
         <SafeAreaProvider>
         <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
           <View style={styles.sheetHeader}>
-            <TouchableOpacity onPress={() => setOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close notifications" onPress={() => setOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close" size={22} color={colors.text} />
             </TouchableOpacity>
             <Text style={styles.sheetTitle}>Notifications</Text>

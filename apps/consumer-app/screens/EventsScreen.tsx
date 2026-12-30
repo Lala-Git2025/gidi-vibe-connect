@@ -263,6 +263,7 @@ export default function EventsScreen() {
       // Start the window 6h in the past so events that just started still
       // show up (someone scrolling the app at 9pm wants to see the 8pm one).
       const windowStart = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+      const nowIso = new Date().toISOString();
       const { data, error } = await supabase
         .from('events')
         .select(
@@ -284,7 +285,11 @@ export default function EventsScreen() {
         // take one event off the screen by flipping a boolean.
         .eq('is_published', true)
         .eq('is_active', true)
-        .gte('start_date', windowStart)
+        // On the list until it ends, not until it starts (audit DATA-008):
+        // a three-day expo used to vanish six hours into its first day, and
+        // an evening event that had already finished stayed up for the rest
+        // of the window. Rows without an end time keep the six-hour grace.
+        .or(`end_date.gte.${nowIso},and(end_date.is.null,start_date.gte.${windowStart})`)
         .order('is_featured', { ascending: false })
         .order('start_date', { ascending: true })
         .limit(100);
@@ -327,6 +332,21 @@ export default function EventsScreen() {
 
   const formatTime = (dateString: string) =>
     formatLagos(dateString, { hour: '2-digit', minute: '2-digit', hour12: true }, 'en-NG');
+
+  /**
+   * Eventbrite hands its prices over already converted, in whatever currency
+   * it chose for the request (US dollars, sometimes pounds), and the agent
+   * stores them as given, with the code, and never converts with a rate of its
+   * own. A bare "USD 40.26" under a Lagos event reads as a mistake, so the
+   * card says what it is.
+   */
+  const CURRENCY_NAMES: Record<string, string> = { USD: 'US dollars', GBP: 'pounds', EUR: 'euros' };
+  const priceNote = (event: Event): string | null => {
+    if (event.is_free) return null;
+    const code = event.price_info?.match(/^([A-Z]{3})\s/)?.[1];
+    if (!code || code === 'NGN') return null;
+    return `Listed in ${CURRENCY_NAMES[code] ?? code}`;
+  };
 
   const formatPrice = (event: Event): string => {
     if (event.price_info) return event.price_info;
@@ -430,6 +450,8 @@ export default function EventsScreen() {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Back"
             onPress={() => navigation.goBack()}
             style={styles.backButtonContainer}
           >
@@ -555,6 +577,7 @@ export default function EventsScreen() {
                         {formatDate(event.start_date)} · {event.venue_name}
                       </Text>
                       <Text style={styles.featuredPrice}>{formatPrice(event)}</Text>
+                      {priceNote(event) && <Text style={styles.priceNote}>{priceNote(event)}</Text>}
                     </View>
                   </TouchableOpacity>
                 );
@@ -669,7 +692,10 @@ export default function EventsScreen() {
                     </View>
 
                     <View style={styles.cardFooter}>
-                      <Text style={styles.priceLabel}>{formatPrice(event)}</Text>
+                      <View style={{ flexShrink: 1 }}>
+                        <Text style={styles.priceLabel}>{formatPrice(event)}</Text>
+                        {priceNote(event) && <Text style={styles.priceNote}>{priceNote(event)}</Text>}
+                      </View>
                       <View style={styles.cardFooterActions}>
                         <TouchableOpacity
                           style={[
@@ -1037,6 +1063,11 @@ const getStyles = (colors: any) =>
       fontWeight: '900',
       color: polished.goldMid,
       letterSpacing: -0.2,
+    },
+    priceNote: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      marginTop: 2,
     },
     rsvpButton: {
       paddingVertical: 9,

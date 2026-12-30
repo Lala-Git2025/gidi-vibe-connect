@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Search, Rocket, Menu } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { pendingReportCount } from '../../lib/reports';
 
 interface AdminHeaderProps {
   onOpenMenu?: () => void;
@@ -17,11 +17,8 @@ export function AdminHeader({ onOpenMenu }: AdminHeaderProps) {
     let mounted = true;
     async function loadCount() {
       try {
-        const { count } = await supabase
-          .from('post_reports')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'pending');
-        if (mounted) setPendingReports(count ?? 0);
+        const count = await pendingReportCount();
+        if (mounted) setPendingReports(count);
       } catch {
         // A failed badge count must never break the header.
       }

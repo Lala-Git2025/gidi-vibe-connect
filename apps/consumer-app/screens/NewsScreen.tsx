@@ -291,7 +291,6 @@ export default function NewsScreen() {
   const [loadFailed, setLoadFailed]     = useState(false);
   const [refreshing, setRefreshing]     = useState(false);
   const [activeCategory, setActiveCategory] = useState('All');
-  const [lastUpdated, setLastUpdated]   = useState<Date | null>(null);
   // The story open in the in-app reader, if any.
   const [reading, setReading] = useState<NewsItem | null>(null);
 
@@ -360,7 +359,6 @@ export default function NewsScreen() {
           featured_image_url: proxyImage(item.featured_image_url),
         }));
       setNews(deduplicateNews(curated));
-      setLastUpdated(new Date());
       setLoadFailed(false);
     } catch (err) {
       console.error('[News] unexpected error:', err);
@@ -416,6 +414,14 @@ export default function NewsScreen() {
   const filtered = news.filter(item =>
     activeCategory === 'All' || item.category === activeCategory
   );
+
+  // The newest story across every chip: the header sits above the chips.
+  const newestAt = news.reduce<string | null>(
+    (best, item) =>
+      !best || new Date(item.publish_date).getTime() > new Date(best).getTime() ? item.publish_date : best,
+    null,
+  );
+  const isLive = !!newestAt && hoursAgo(newestAt) <= BREAKING_AGE_HOURS;
 
   // Capped as the whole feed used to be: this is a ScrollView, not a
   // virtualised list, and 80 is more than a busy day brings.
@@ -537,7 +543,7 @@ export default function NewsScreen() {
       >
         {/* ── Header ── */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button">
+          <TouchableOpacity accessibilityLabel="Back" onPress={() => navigation.goBack()} accessibilityRole="button">
             <Ionicons name="arrow-back" size={24} color={colors.primary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>GIDI NEWS</Text>
@@ -546,17 +552,27 @@ export default function NewsScreen() {
 
         {/* ── Title bar ── */}
         <View style={styles.titleSection}>
-          <View style={styles.liveRow}>
-            <View style={styles.liveIndicator}>
-              <View style={styles.liveDot} />
-              <Text style={styles.liveText}>LIVE</Text>
-            </View>
-            {lastUpdated && (
+          {/*
+            The header dates the newest story, never this phone's last fetch
+            (audit CORE-04). It used to print "Updated HH:MM" — the fetch
+            time — beside a LIVE badge that was always lit, so a feed whose
+            newest story was ten hours old read as live and just updated.
+            LIVE now means what the Breaking section means: a story under
+            BREAKING_AGE_HOURS old. Otherwise the badge is absent, not dimmed.
+          */}
+          {newestAt && (
+            <View style={styles.liveRow}>
+              {isLive ? (
+                <View style={styles.liveIndicator} accessible accessibilityLabel="Live: a story from the last three hours">
+                  <View style={styles.liveDot} />
+                  <Text style={styles.liveText}>LIVE</Text>
+                </View>
+              ) : <View />}
               <Text style={styles.lastUpdatedText}>
-                Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · every 30 min
+                Newest story {formatDate(newestAt)} · checked every 30 min
               </Text>
-            )}
-          </View>
+            </View>
+          )}
           <Text style={styles.title}>Latest Lagos News</Text>
           {/*
             "Last 24 hours" is true again. It used to say this over a

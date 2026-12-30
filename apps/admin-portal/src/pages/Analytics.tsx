@@ -114,7 +114,7 @@ export default function Analytics() {
       {/* ── Overview Cards ────────────────────────────── */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Total Users" value={stats?.totalUsers ?? 0} icon={Users} sub="All registered accounts" loading={statsLoading} />
-        <StatCard title="Monthly Active" value={stats?.monthlyActiveUsers ?? 0} icon={Activity} sub="Active in last 30 days" loading={statsLoading} />
+        <StatCard title="Active users" value={stats?.monthlyActiveUsers ?? 0} icon={Activity} sub="Took an action in the last 30 days" loading={statsLoading} />
         <StatCard title="Total Venues" value={stats?.totalVenues ?? 0} icon={Building2} sub="Across all businesses" loading={statsLoading} />
         <StatCard title="Total Events" value={stats?.totalEvents ?? 0} icon={Calendar} sub="All events on platform" loading={statsLoading} />
       </div>

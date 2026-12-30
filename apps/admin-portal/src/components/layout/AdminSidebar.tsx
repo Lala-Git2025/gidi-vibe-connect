@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { pendingReportCount } from '../../lib/reports';
 import {
   LayoutDashboard,
   Building2,
@@ -95,12 +96,12 @@ export function AdminSidebar({ mobileOpen = false, onClose }: AdminSidebarProps)
     (async () => {
       const [verifications, reports] = await Promise.all([
         supabase.from('verification_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-        supabase.from('post_reports').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        pendingReportCount().catch(() => 0),
       ]);
       if (cancelled) return;
       setQueue({
         '/verifications': verifications.count ?? 0,
-        '/reports': reports.count ?? 0,
+        '/reports': reports,
       });
     })();
     return () => { cancelled = true; };

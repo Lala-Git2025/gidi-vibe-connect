@@ -9,6 +9,7 @@ import {
   Dimensions,
   Animated,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 
@@ -25,6 +26,7 @@ try {
 import { FILTER_OVERLAY_MAP } from './StoryEditor';
 import { useMediaUrl } from '../lib/media';
 import { Ionicons } from '@expo/vector-icons';
+import { askReportReason, reportUser, confirmBlock } from '../lib/moderation';
 
 interface StoryItem {
   id: string;
@@ -60,6 +62,10 @@ interface StoryViewerProps {
   avatarUrl: string | null;
   onClose: () => void;
   onStorySeen: (storyId: string) => void;
+  /** The signed-in viewer, or null for a guest. Report and Block need one. */
+  viewerId?: string | null;
+  /** Called after the viewer blocks this vibe's author. */
+  onBlocked?: (userId: string) => void;
 }
 
 const { width, height } = Dimensions.get('window');
@@ -71,6 +77,8 @@ export const StoryViewer = ({
   avatarUrl,
   onClose,
   onStorySeen,
+  viewerId = null,
+  onBlocked,
 }: StoryViewerProps) => {
   const { colors } = useTheme();
   const styles = getStyles(colors);
@@ -85,13 +93,6 @@ export const StoryViewer = ({
   const urlExt = currentStory?.image_url?.split('?')[0].split('.').pop()?.toLowerCase() ?? '';
   const isVideo = currentStory?.media_type === 'video' || VIDEO_EXTS.includes(urlExt);
 
-  console.log('[StoryViewer] story:', {
-    id: currentStory?.id,
-    media_type: currentStory?.media_type,
-    isVideo,
-    urlExt,
-    image_url: currentStory?.image_url,
-  });
   const filterColor = FILTER_OVERLAY_MAP[currentStory?.filter_effect ?? 'none'] ?? 'transparent';
 
   // Story media is private (lib/media.ts). The stored URL still decides
@@ -173,6 +174,56 @@ export const StoryViewer = ({
     if (currentIndex > 0) {
       setCurrentIndex((prev) => prev - 1);
     }
+  };
+
+  /**
+   * Report and Block for someone else's vibe (audit REL-04). The vibe pauses
+   * while the menu is open, or it would move on, or close the viewer, under
+   * the person deciding whether to report it; it restarts when they are done.
+   */
+  const openMenu = () => {
+    if (!currentStory) return;
+    if (!viewerId) {
+      Alert.alert('Sign In Required', 'Please sign in to report or block someone.');
+      return;
+    }
+    const story = currentStory;
+    const reporterId = viewerId;
+    animRef.current?.stop();
+    if (isVideo) { try { videoPlayer?.pause(); } catch {} }
+    const resume = () => {
+      startProgress();
+      if (isVideo) { try { videoPlayer?.play(); } catch {} }
+    };
+
+    Alert.alert(username, undefined, [
+      {
+        text: 'Report Vibe',
+        onPress: () =>
+          askReportReason(
+            'Report Vibe',
+            async reason => {
+              await reportUser(reporterId, { kind: 'story', storyId: story.id }, reason);
+              resume();
+            },
+            resume,
+          ),
+      },
+      {
+        text: `Block ${username}`,
+        style: 'destructive',
+        onPress: async () => {
+          const blocked = await confirmBlock(reporterId, story.user_id, username);
+          if (blocked) {
+            onBlocked?.(story.user_id);
+            onClose();
+          } else {
+            resume();
+          }
+        },
+      },
+      { text: 'Cancel', style: 'cancel', onPress: resume },
+    ], { cancelable: true, onDismiss: resume });
   };
 
   const getTimeAgo = (timestamp: string) => {
@@ -311,19 +362,34 @@ export const StoryViewer = ({
               <Text style={styles.timestamp}>{getTimeAgo(currentStory.created_at)}</Text>
             </View>
           </View>
-          <TouchableOpacity
-            onPress={onClose}
-            style={styles.closeBtn}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Ionicons name="close" size={16} color="#fff" />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            {currentStory.user_id !== viewerId && (
+              <TouchableOpacity
+                onPress={openMenu}
+                style={styles.closeBtn}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel={`More options for ${username}'s vibe: report or block`}
+              >
+                <Ionicons name="ellipsis-horizontal" size={16} color="#fff" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Close vibe"
+            >
+              <Ionicons name="close" size={16} color="#fff" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* ── Tap left / right to navigate ── */}
         <View style={styles.tapAreas} pointerEvents="box-none">
-          <TouchableOpacity style={styles.tapLeft} onPress={handlePrev} activeOpacity={1} />
-          <TouchableOpacity style={styles.tapRight} onPress={handleNext} activeOpacity={1} />
+          <TouchableOpacity style={styles.tapLeft} onPress={handlePrev} activeOpacity={1} accessibilityRole="button" accessibilityLabel="Previous vibe" />
+          <TouchableOpacity style={styles.tapRight} onPress={handleNext} activeOpacity={1} accessibilityRole="button" accessibilityLabel="Next vibe" />
         </View>
 
         {/* ── Caption (if any) ── */}
@@ -431,6 +497,7 @@ const getStyles = (colors: any) =>
       fontSize: 11,
       color: 'rgba(255,255,255,0.7)',
     },
+    headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     closeBtn: {
       width: 34,
       height: 34,

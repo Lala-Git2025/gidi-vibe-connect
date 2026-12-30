@@ -499,6 +499,8 @@ export const CreatePostModal = ({
                     />
                     {pollOptions.length > 2 && (
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove option ${i + 1}`}
                         onPress={() => setPollOptions(pollOptions.filter((_, j) => j !== i))}
                         style={styles.pollOptionRemove}
                       >
@@ -638,7 +640,7 @@ export const CreatePostModal = ({
                   style={styles.imagePreviewThumb}
                   resizeMode="cover"
                 />
-                <TouchableOpacity onPress={() => setSelectedImage(null)} style={styles.imageRemoveBtn}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setSelectedImage(null)} style={styles.imageRemoveBtn}>
                   <Ionicons name="close-circle" size={22} color={colors.error} />
                 </TouchableOpacity>
               </View>

@@ -387,7 +387,7 @@ export const StoryEditor = ({ uri, mediaType, onDone, onCancel }: Props) => {
 
         {/* ── Header ──────────────────────────────── */}
         <View style={styles.header} pointerEvents="box-none">
-          <TouchableOpacity onPress={onCancel} style={styles.headerBtn}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} style={styles.headerBtn}>
             <Ionicons name="close" size={16} color="#fff" />
           </TouchableOpacity>
           <TouchableOpacity onPress={handleNext} style={styles.nextBtn}>
