@@ -44,6 +44,7 @@ import {
   pickLane,
   unfollowUser,
 } from '../lib/social';
+import { useOnReconnect } from '../lib/useConnectivity';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -435,6 +436,9 @@ export default function SocialScreen() {
       setRefreshing(false);
     }
   };
+
+  // Reload when a dropped connection comes back (lib/connectivity.ts).
+  useOnReconnect(() => { onRefresh(); });
 
   // Pulsing green "live" dot — same pattern as HomeScreen's polished header.
   const livePulse = useRef(new Animated.Value(1)).current;

@@ -308,6 +308,8 @@ export function BusinessAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// The context's hook lives beside its provider, as React's docs show.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useBusinessAuth() {
   const context = useContext(BusinessAuthContext);
   if (context === undefined) {

@@ -106,7 +106,7 @@ export default function VenueForm() {
     }
 
     // Phone validation (basic)
-    if (formData.contact_phone && !/^[\d\s\-\+\(\)]+$/.test(formData.contact_phone)) {
+    if (formData.contact_phone && !/^[\d\s+()-]+$/.test(formData.contact_phone)) {
       newErrors.contact_phone = 'Invalid phone number format';
     }
 

@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { NewsReader } from '../components/NewsReader';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
 import { formatLagos } from '../lib/lagosTime';
+import { useOnReconnect } from '../lib/useConnectivity';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -370,6 +371,9 @@ export default function NewsScreen() {
       setRefreshing(false);
     }
   };
+
+  // Reload when a dropped connection comes back (lib/connectivity.ts).
+  useOnReconnect(() => { fetchNews(true); });
 
   useEffect(() => {
     fetchNews();

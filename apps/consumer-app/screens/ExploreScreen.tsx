@@ -28,6 +28,7 @@ import { LAGOS_AREAS, countByArea, matchArea } from '../lib/areas';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useOnReconnect } from '../lib/useConnectivity';
 
 const { width, height } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -671,6 +672,9 @@ export default function ExploreScreen() {
     await fetchVenues();
     setRefreshing(false);
   };
+
+  // Reload when a dropped connection comes back (lib/connectivity.ts).
+  useOnReconnect(() => { onRefresh(); });
 
   // ── Filtering ──
 

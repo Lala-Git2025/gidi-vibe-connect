@@ -45,6 +45,13 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Catches what the compiler does not: a hook called conditionally, a
+      # stale effect dependency, code left unused (audit OPS-04). Warnings
+      # fail too (--max-warnings 0 in the script), so a deliberate exception
+      # needs an eslint-disable comment that says why.
+      - name: Lint
+        run: npm run lint
+
       - name: Test
         run: npm test
 
