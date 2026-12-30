@@ -47,9 +47,15 @@ export function initSentry(): void {
   try {
     Sentry.init({
       dsn,
-      // Dev client → development. EAS builds report their update channel
-      // (preview / production) so test builds never pollute production alerts.
-      environment: __DEV__ ? 'development' : Updates.channel ?? 'production',
+      // Dev client → development. Otherwise the build profile's name, set as
+      // EXPO_PUBLIC_APP_ENV in eas.json, so a preview build never reports as
+      // production (audit REL-09). Updates.channel is the fallback for an
+      // over-the-air update bundled without that variable; it is only set
+      // since app.json gained `updates.url` (before that expo-updates was off
+      // and the channel was always null, so every build said "production").
+      environment: __DEV__
+        ? 'development'
+        : process.env.EXPO_PUBLIC_APP_ENV || Updates.channel || 'production',
       integrations: navigationIntegration ? [navigationIntegration] : [],
       tracesSampleRate: 0.1,
       sendDefaultPii: false,

@@ -22,6 +22,7 @@ import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
 import { formatLagos } from '../lib/lagosTime';
+import { useOnReconnect } from '../lib/useConnectivity';
 
 interface Event {
   id: string;
@@ -305,6 +306,9 @@ export default function EventsScreen() {
     await loadEvents();
     setRefreshing(false);
   };
+
+  // Reload when a dropped connection comes back (lib/connectivity.ts).
+  useOnReconnect(() => { onRefresh(); });
 
   const filters = [
     'All Events',

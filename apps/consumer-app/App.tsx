@@ -22,6 +22,7 @@ import TrendingScreen from './screens/TrendingScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlassTabBar } from './components/GlassTabBar';
 import { UpdateRequired } from './components/UpdateRequired';
+import { OfflineBanner } from './components/OfflineBanner';
 import { checkForRequiredUpdate, type UpdateCheck } from './lib/appVersion';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { CreatePostModalProvider } from './contexts/CreatePostModalContext';
@@ -209,6 +210,7 @@ export default function App() {
             <CreatePostModalProvider>
               <StoryCreatorProvider>
                 <AppNavigator />
+                <OfflineBanner />
               </StoryCreatorProvider>
             </CreatePostModalProvider>
           </UpdateGate>

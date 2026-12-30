@@ -117,6 +117,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(timeout);
       subscription.unsubscribe();
     };
+    // Runs once: it subscribes to auth changes for the provider's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Tag crash reports with who hit them — id and role only, never email.
@@ -200,6 +202,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// The context's hook lives beside its provider, as React's docs show.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAdminAuth() {
   const context = useContext(AdminAuthContext);
   if (context === undefined) {
