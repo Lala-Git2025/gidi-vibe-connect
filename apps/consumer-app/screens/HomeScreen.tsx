@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
 import { lagosClock } from '../lib/lagosTime';
 import { useOnReconnect } from '../lib/useConnectivity';
+import { useAuthKey } from '../lib/authUser';
 
 /**
  * Each tile now carries the params that actually filter the destination.
@@ -50,6 +51,7 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
+  const authKey = useAuthKey();
   const [refreshing, setRefreshing] = useState(false);
 
   /**
@@ -135,7 +137,10 @@ export default function HomeScreen() {
         </View>
 
         {/* ── Stories ────────────────────────────────────────────────────── */}
-        <StorySection />
+        {/* Keyed by account, like the Events and Social tabs: Home never
+            unmounts, and the rail reads the user once, so a guest who signed
+            in saw no one's vibes until the app restarted. */}
+        <StorySection key={authKey} />
 
         {/* ── Search ─────────────────────────────────────────────────────── */}
         {/* This used to navigate to Explore with no params, so a control

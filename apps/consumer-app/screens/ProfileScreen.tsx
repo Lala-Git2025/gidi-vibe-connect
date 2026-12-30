@@ -47,6 +47,13 @@ const requirementLabel = (type: string, count: number) => {
   return `${count} ${count === 1 ? label[0] : label[1]}`;
 };
 
+const PROFILE_TAB_LABELS = {
+  posts: 'Posts',
+  saved: 'Saved',
+  stats: 'Stats',
+  badges: 'Badges',
+} as const;
+
 export default function ProfileScreen() {
   // Load Orbitron font
   const [fontsLoaded] = useFonts({
@@ -675,15 +682,25 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleSignOut = async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-
-      Alert.alert('Signed Out', "You've been successfully signed out.");
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to sign out');
-    }
+  const handleSignOut = () => {
+    Alert.alert('Sign out?', 'You can sign back in any time.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            // This phone only: the default scope ('global') also signs the
+            // account out on every other device.
+            const { error } = await supabase.auth.signOut({ scope: 'local' });
+            if (error) throw error;
+            setSettingsModalVisible(false);
+          } catch (error: any) {
+            Alert.alert('Error', error.message || 'Failed to sign out');
+          }
+        },
+      },
+    ]);
   };
 
   const handleForgotPassword = async () => {
@@ -972,7 +989,9 @@ export default function ProfileScreen() {
             <View style={styles.statsCard}>
               <View style={styles.statsCardItem}>
                 <Text style={[styles.statsCardNum, styles.statsCardNumGold]}>{userPosts.length}</Text>
-                <Text style={styles.statsCardLabel}>Vibes</Text>
+                {/* Counts posts; a vibe is a story everywhere else in the app,
+                    and another person's profile calls this number Posts. */}
+                <Text style={styles.statsCardLabel}>Posts</Text>
               </View>
               <View style={styles.statsCardDivider} />
               <View style={styles.statsCardItem}>
@@ -1009,9 +1028,16 @@ export default function ProfileScreen() {
                 setProfileTab(t);
                 if (t === 'saved' && user) fetchSavedPosts(user.id);
               };
+              // Icon-only, so a screen reader needs the name and which is open.
+              const a11y = {
+                accessibilityRole: 'tab' as const,
+                accessibilityLabel: PROFILE_TAB_LABELS[t],
+                accessibilityState: { selected: active },
+              };
               return active ? (
                 <TouchableOpacity
                   key={t}
+                  {...a11y}
                   onPress={handleTabPress}
                   style={styles.profileTabActiveWrap}
                   activeOpacity={0.85}
@@ -1028,6 +1054,7 @@ export default function ProfileScreen() {
               ) : (
                 <TouchableOpacity
                   key={t}
+                  {...a11y}
                   onPress={handleTabPress}
                   style={styles.profileTab}
                   activeOpacity={0.7}
@@ -1401,6 +1428,15 @@ export default function ProfileScreen() {
                       thumbColor={isPrivate ? colors.text : colors.textSecondary}
                     />
                   </View>
+
+                  {/* The June 2026 redesign dropped the Sign Out button from
+                      the profile, leaving deleting the account as the only
+                      way out of it. */}
+                  <TouchableOpacity style={styles.settingsItem} onPress={handleSignOut} accessibilityRole="button" accessibilityLabel="Sign Out">
+                    <Ionicons name="log-out-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
+                    <Text style={styles.settingsItemText}>Sign Out</Text>
+                    <Text style={styles.settingsItemArrow}>›</Text>
+                  </TouchableOpacity>
 
                   <TouchableOpacity style={styles.settingsItem} onPress={handleDeleteAccount}>
                     <Ionicons name="trash-outline" size={18} color={colors.error} style={styles.settingsItemIcon} />
