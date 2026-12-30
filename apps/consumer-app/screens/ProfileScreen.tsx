@@ -840,11 +840,13 @@ export default function ProfileScreen() {
   // 10s loop + counter-rotating inner photo so the image doesn't spin.
   // Profile avatar is intentionally static — gold ring + photo, no rotation.
 
+  // Before the early return: a hook that runs only once fonts and auth are
+  // ready changes the hook count between renders, and React throws.
+  const styles = useMemo(() => getStyles(colors), [colors]);
+
   if (!fontsLoaded || !authReady) {
     return null;
   }
-
-  const styles = useMemo(() => getStyles(colors), [colors]);
 
   return (
     <SafeAreaView style={styles.container}>
