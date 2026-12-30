@@ -144,7 +144,10 @@ export const darkPalette = {
 
   text: '#F8F4EC',
   textMuted: '#A9A092',
-  textFaint: '#6F6759',
+  /** The quietest text. At least 4.5:1 on background, surface and
+   *  surfaceRaised (5.4, 5.0, 4.5), so captions pass WCAG AA (audit
+   *  PERF-04: the old #6F6759 managed 3.0 to 3.5). */
+  textFaint: '#8C8476',
   /** Text sitting on top of a gold fill. */
   onAccent: '#1A1509',
 
@@ -184,7 +187,8 @@ export const lightPalette: Palette = {
 
   text: '#16130D',
   textMuted: '#5E564A',
-  textFaint: '#8C8271',
+  /** 5.0, 5.3, 4.5 on background, surface, surfaceRaised (was #8C8271, 3.2 to 3.8). */
+  textFaint: '#736A5C',
   onAccent: '#1A1509',
 
   /** Deepened so gold text clears contrast on a light ground. The raw brand

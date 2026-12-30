@@ -32,6 +32,21 @@ const hexToRgba = (hex: string, opacity: number): string => {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 };
 
+// badge_definitions.requirement_type, as a badge's goal reads on screen.
+const REQUIREMENT_LABELS: Record<string, [one: string, many: string]> = {
+  checkins: ['venue visit', 'venue visits'],
+  events: ['event', 'events'],
+  reviews: ['review', 'reviews'],
+  photos: ['photo', 'photos'],
+  posts: ['post', 'posts'],
+};
+
+const requirementLabel = (type: string, count: number) => {
+  const label = REQUIREMENT_LABELS[type];
+  if (!label) return `${count} ${type.replace(/_/g, ' ')}`;
+  return `${count} ${count === 1 ? label[0] : label[1]}`;
+};
+
 export default function ProfileScreen() {
   // Load Orbitron font
   const [fontsLoaded] = useFonts({
@@ -244,48 +259,31 @@ export default function ProfileScreen() {
     }
   };
 
-  // Supabase project may have badges table named 'badges' or 'badge_definitions'
-  const BADGES_TABLE = 'badges';
-  const BADGES_TABLE_ALT = 'badge_definitions';
-
+  // badge_definitions is the one badge catalogue: user_badges references it
+  // and check_and_award_badges awards from it (audit SCH-001). The app used
+  // to try a second table, `badges`, first; that embed failed on every load,
+  // and the earned list read `icon`, a column badge_definitions does not have.
   const fetchUserBadges = async (userId: string) => {
     try {
-      // Try 'badges' first, fall back to 'badge_definitions'
-      let data: any[] | null = null;
-      let lastError: any = null;
+      const { data, error } = await supabase
+        .from('user_badges')
+        .select('id, earned_at, badge_definitions ( id, name, description, icon_emoji, category )')
+        .eq('user_id', userId)
+        .order('earned_at', { ascending: false });
+      if (error) throw error;
 
-      for (const table of [BADGES_TABLE, BADGES_TABLE_ALT]) {
-        const { data: rows, error } = await supabase
-          .from('user_badges')
-          .select(`id, earned_at, ${table} ( * )`)
-          .eq('user_id', userId);
-
-        if (!error) {
-          data = rows;
-          break;
-        }
-        lastError = error;
-      }
-
-      if (!data) {
-        console.log('Error fetching user badges:', lastError);
-        return;
-      }
-
-      const formattedBadges = data
-        .filter((ub: any) => ub[BADGES_TABLE] || ub[BADGES_TABLE_ALT])
-        .map((ub: any) => {
-          const badge = ub[BADGES_TABLE] || ub[BADGES_TABLE_ALT];
-          return {
-            id: badge.id,
-            name: badge.name,
-            description: badge.description,
-            icon: badge.icon,
-            category: badge.category,
+      setUserBadges(
+        (data ?? [])
+          .filter((ub: any) => ub.badge_definitions)
+          .map((ub: any) => ({
+            id: ub.badge_definitions.id,
+            name: ub.badge_definitions.name,
+            description: ub.badge_definitions.description ?? '',
+            icon: ub.badge_definitions.icon_emoji ?? '',
+            category: ub.badge_definitions.category,
             earned_at: ub.earned_at,
-          };
-        });
-      setUserBadges(formattedBadges);
+          })),
+      );
     } catch (error) {
       console.log('Error fetching user badges:', error);
     }
@@ -293,18 +291,25 @@ export default function ProfileScreen() {
 
   const fetchAllBadges = async () => {
     try {
-      // Try 'badges' first, fall back to 'badge_definitions'
-      for (const table of [BADGES_TABLE, BADGES_TABLE_ALT]) {
-        const { data, error } = await supabase
-          .from(table as any)
-          .select('*')
-          .order('requirement_value', { ascending: true });
+      const { data, error } = await supabase
+        .from('badge_definitions')
+        .select('id, name, description, icon_emoji, category, requirement_type, requirement_count')
+        .eq('is_active', true)
+        .not('requirement_count', 'is', null)
+        .order('requirement_count', { ascending: true });
+      if (error) throw error;
 
-        if (!error && data) {
-          setAllBadges(data);
-          return;
-        }
-      }
+      setAllBadges(
+        (data ?? []).map((b: any) => ({
+          id: b.id,
+          name: b.name,
+          description: b.description ?? '',
+          icon: b.icon_emoji ?? '',
+          category: b.category,
+          requirement_type: b.requirement_type,
+          requirement_value: b.requirement_count,
+        })),
+      );
     } catch (error) {
       console.log('Error fetching all badges:', error);
     }
@@ -848,7 +853,7 @@ export default function ProfileScreen() {
         {/* Top chrome — settings button floats top-right */}
         <View style={styles.topChrome}>
           <View style={{ width: 36 }} />
-          <TouchableOpacity style={styles.heroChromeBtn} onPress={openSettings}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Settings" style={styles.heroChromeBtn} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={openSettings}>
             <Ionicons name="settings-outline" size={17} color={colors.text} />
           </TouchableOpacity>
         </View>
@@ -883,6 +888,8 @@ export default function ProfileScreen() {
             </View>
             {!isGuest && (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Change profile photo"
                 onPress={pickImage}
                 disabled={uploadingAvatar}
                 style={styles.avatarEditBadge}
@@ -1149,7 +1156,7 @@ export default function ProfileScreen() {
                     <Text style={styles.lockedBadgeIcon}>{badge.icon}</Text>
                     <Text style={styles.lockedBadgeName}>{badge.name}</Text>
                     <Text style={styles.lockedBadgeReq}>
-                      {badge.requirement_value} {badge.requirement_type.replace('_', ' ')}
+                      {requirementLabel(badge.requirement_type, badge.requirement_value)}
                     </Text>
                   </View>
                 ))}
@@ -1184,6 +1191,8 @@ export default function ProfileScreen() {
                 {authMode === 'signin' ? 'Welcome Back!' : authMode === 'signup' ? 'Create Account' : 'Reset Password'}
               </Text>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close"
                 onPress={() => setAuthModalVisible(false)}
                 style={styles.closeButton}
               >
@@ -1350,6 +1359,8 @@ export default function ProfileScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Settings</Text>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close settings"
                 onPress={() => setSettingsModalVisible(false)}
                 style={styles.closeButton}
               >
@@ -1519,6 +1530,8 @@ export default function ProfileScreen() {
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Edit Profile</Text>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
                   onPress={() => setEditProfileModalVisible(false)}
                   style={styles.closeButton}
                 >

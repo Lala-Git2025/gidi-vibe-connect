@@ -297,7 +297,7 @@ function VenueDetailModal({
               </View>
             )}
             <View style={modalStyles.imageOverlay} />
-            <TouchableOpacity style={modalStyles.closeBtn} onPress={onClose}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" style={modalStyles.closeBtn} onPress={onClose}>
               <Ionicons name="close" size={18} color="#fff" />
             </TouchableOpacity>
             {venue.is_verified && (
@@ -754,6 +754,8 @@ export default function ExploreScreen() {
         {/* ── Header ── */}
         <View style={styles.header}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Back"
             onPress={() => navigation.goBack()}
             style={styles.backButtonContainer}
           >
@@ -786,7 +788,7 @@ export default function ExploreScreen() {
               returnKeyType="search"
             />
             {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearchQuery('')}>
                 <Ionicons name="close" size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             )}

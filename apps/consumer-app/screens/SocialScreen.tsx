@@ -28,6 +28,7 @@ import { SocialDrawer, DrawerView } from '../components/SocialDrawer';
 import { Appear, PressScale, Pulse, RotatingText, prefersReducedMotion } from '../components/Motion';
 import { CommunityIcon } from '../components/CommunityIcon';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { askReportReason, reportPost, reportUser, confirmBlock } from '../lib/moderation';
 import { useRenderWindow } from '../lib/renderWindow';
 import {
   FeedLane,
@@ -949,117 +950,52 @@ export default function SocialScreen() {
     }
   };
 
-  const submitReport = async (post: Post, reason: string, commentId?: string) => {
+  // The reason prompt, the insert and the block confirmation live in
+  // lib/moderation.ts, shared with vibes and the profile sheet.
+  const promptReportReason = (post: Post, commentId?: string) => {
     if (!currentUserId) {
       Alert.alert('Sign In Required', 'Please sign in to report content.');
       return;
     }
-    try {
-      const { error } = await supabase.from('post_reports').insert({
-        post_id: post.id,
-        comment_id: commentId ?? null,
-        reporter_id: currentUserId,
-        reason,
-      });
-      // 23505 = already reported by this user; treat as success.
-      if (error && (error as any).code !== '23505') throw error;
-      Alert.alert('Report Submitted', 'Thanks for letting us know. Our team will review it.');
-    } catch (err) {
-      console.error('Report error:', err);
-      Alert.alert('Error', 'Could not submit the report. Please try again.');
-    }
-  };
-
-  const promptReportReason = (post: Post, commentId?: string) => {
-    const title = commentId ? 'Report Comment' : 'Report Post';
-    const report = (reason: string) => () => submitReport(post, reason, commentId);
-
-    // An Android alert shows at most three buttons and drops the rest, so the
-    // five-button version lost "Other" and "Cancel" there and every tap filed
-    // a report (audit SOC-05). Android gets two steps of three, and both can
-    // be dismissed with Back or a tap outside.
-    if (Platform.OS === 'android') {
-      Alert.alert(
-        title,
-        'Why are you reporting this?',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Spam', onPress: report('spam') },
-          {
-            text: 'Something else',
-            onPress: () =>
-              Alert.alert(
-                title,
-                'Which fits best?',
-                [
-                  { text: 'Harassment', onPress: report('harassment') },
-                  { text: 'Inappropriate content', onPress: report('inappropriate') },
-                  { text: 'Other', onPress: report('other') },
-                ],
-                { cancelable: true },
-              ),
-          },
-        ],
-        { cancelable: true },
-      );
-      return;
-    }
-
-    Alert.alert(
-      title,
-      'Why are you reporting this?',
-      [
-        { text: 'Spam', onPress: report('spam') },
-        { text: 'Harassment', onPress: report('harassment') },
-        { text: 'Inappropriate content', onPress: report('inappropriate') },
-        { text: 'Other', onPress: report('other') },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+    const reporterId = currentUserId;
+    askReportReason(commentId ? 'Report Comment' : 'Report Post', reason =>
+      reportPost(reporterId, post.id, reason, commentId),
     );
   };
 
-  const handleBlockUser = (userId: string, name: string) => {
+  const promptReportProfile = (userId: string) => {
+    if (!currentUserId) {
+      Alert.alert('Sign In Required', 'Please sign in to report someone.');
+      return;
+    }
+    const reporterId = currentUserId;
+    askReportReason('Report Profile', reason =>
+      reportUser(reporterId, { kind: 'profile', userId }, reason),
+    );
+  };
+
+  const handleBlockUser = async (userId: string, name: string) => {
     if (!currentUserId) {
       Alert.alert('Sign In Required', 'Please sign in to block users.');
       return;
     }
-    Alert.alert(
-      'Block User',
-      `Block ${name}? You won't see their posts or comments anymore.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const { error } = await supabase.from('blocked_users').upsert(
-                { blocker_id: currentUserId, blocked_id: userId },
-                { onConflict: 'blocker_id,blocked_id' },
-              );
-              if (error) throw error;
-              // Blocking also unfollows them (RLS only lets us delete our own follow).
-              await supabase
-                .from('follows')
-                .delete()
-                .eq('follower_id', currentUserId)
-                .eq('following_id', userId);
-              setBlockedIds(prev => new Set(prev).add(userId));
-              setFollowingIds(prev => {
-                const next = new Set(prev);
-                next.delete(userId);
-                return next;
-              });
-              setViewingProfile(null);
-              Alert.alert('Blocked', `You won't see posts from ${name} anymore.`);
-            } catch (err) {
-              console.error('Block error:', err);
-              Alert.alert('Error', 'Could not block this user. Please try again.');
-            }
-          },
-        },
-      ],
-    );
+    const blocked = await confirmBlock(currentUserId, userId, name);
+    if (!blocked) return;
+    setBlockedIds(prev => new Set(prev).add(userId));
+    setFollowingIds(prev => {
+      const next = new Set(prev);
+      next.delete(userId);
+      return next;
+    });
+    setViewingProfile(null);
+  };
+
+  const handleProfileMenu = (userId: string, name: string) => {
+    Alert.alert(name, undefined, [
+      { text: 'Report Profile', onPress: () => promptReportProfile(userId) },
+      { text: `Block ${name}`, style: 'destructive', onPress: () => handleBlockUser(userId, name) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const handlePostMenu = (post: Post) => {
@@ -1760,7 +1696,7 @@ export default function SocialScreen() {
             returnKeyType="search"
           />
           {feedSearch.length > 0 && (
-            <TouchableOpacity onPress={() => setFeedSearch('')}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setFeedSearch('')}>
               <Ionicons name="close" size={16} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
@@ -1844,6 +1780,8 @@ export default function SocialScreen() {
               )}
             </TouchableOpacity>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Create a post"
               style={styles.composerCameraBtn}
               onPress={handleOpenCreateModal}
               activeOpacity={0.85}
@@ -1988,13 +1926,19 @@ export default function SocialScreen() {
                     {currentUserId === post.user_id ? (
                       <View style={styles.postMenu}>
                         <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel="Edit post"
                           style={styles.menuButton}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 2 }}
                           onPress={() => handleEditPost(post)}
                         >
                           <Ionicons name="pencil-outline" size={16} color={colors.textSecondary} />
                         </TouchableOpacity>
                         <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel="Delete post"
                           style={[styles.menuButton, styles.menuButtonDelete]}
+                          hitSlop={{ top: 8, bottom: 8, left: 2, right: 8 }}
                           onPress={() => handleDeletePost(post.id)}
                         >
                           <Ionicons name="trash-outline" size={16} color={colors.error} />
@@ -2003,6 +1947,8 @@ export default function SocialScreen() {
                     ) : (
                       <View style={styles.postMenu}>
                         <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel="Post options: report or block"
                           style={styles.menuButton}
                           onPress={() => handlePostMenu(post)}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -2078,6 +2024,8 @@ export default function SocialScreen() {
                       <Text style={styles.actionText}>{post.comments_count || 0}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Share post"
                       style={styles.actionButton}
                       onPress={() => handleShare(post)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -2085,6 +2033,8 @@ export default function SocialScreen() {
                       <Ionicons name="share-outline" size={18} color={colors.textSecondary} />
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={savedPostIds.has(post.id) ? 'Remove from saved' : 'Save post'}
                       style={[styles.actionButton, { marginLeft: 'auto' }]}
                       onPress={() => handleSaveToggle(post)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -2399,7 +2349,7 @@ export default function SocialScreen() {
         >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => setShowCreateCommunityModal(false)}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowCreateCommunityModal(false)}>
                 <Ionicons name="close" size={20} color={colors.text} />
               </TouchableOpacity>
               <Text style={styles.modalTitle}>New Community</Text>
@@ -2586,14 +2536,16 @@ export default function SocialScreen() {
                     <TouchableOpacity
                       style={styles.profileModalBlockBtn}
                       onPress={() =>
-                        handleBlockUser(
+                        handleProfileMenu(
                           viewingProfile.user_id,
                           viewingProfile.full_name?.trim() || 'this user',
                         )
                       }
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`More options for ${viewingProfile.full_name?.trim() || 'this user'}: report or block`}
                     >
-                      <Ionicons name="ban-outline" size={18} color={colors.error} />
+                      <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
                     </TouchableOpacity>
                   </View>
                 ) : currentUserId ? (
@@ -2636,7 +2588,7 @@ export default function SocialScreen() {
           <View style={styles.commentsSheet}>
             {/* Header */}
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => setCommentsModalPost(null)}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close comments" onPress={() => setCommentsModalPost(null)}>
                 <Ionicons name="close" size={22} color={colors.text} />
               </TouchableOpacity>
               <Text style={styles.modalTitle}>
@@ -2726,6 +2678,8 @@ export default function SocialScreen() {
                   Replying to <Text style={styles.replyBannerName}>{replyingTo.name}</Text>
                 </Text>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel reply"
                   onPress={() => setReplyingTo(null)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
@@ -3707,7 +3661,7 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
     height: 44,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: colors.error,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },

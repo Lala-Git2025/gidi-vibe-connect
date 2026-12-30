@@ -71,7 +71,6 @@ export function useOverviewStats() {
     async function load() {
       try {
         const now = new Date();
-        const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000).toISOString();
 
         const [
           usersRes,
@@ -93,23 +92,17 @@ export function useOverviewStats() {
           supabase.from('venue_reviews').select('id', { count: 'exact', head: true }),
         ]);
 
-        // MAU: users who have any check-in or RSVP in last 30 days
-        const { data: mauCheckins } = await supabase
-          .from('venue_check_ins')
-          .select('user_id')
-          .gt('checked_in_at', thirtyDaysAgo);
-        const { data: mauRsvps } = await supabase
-          .from('event_rsvps')
-          .select('user_id')
-          .gt('rsvp_at', thirtyDaysAgo);
-
-        const activeUserIds = new Set<string>();
-        mauCheckins?.forEach(r => activeUserIds.add(r.user_id));
-        mauRsvps?.forEach(r => activeUserIds.add(r.user_id));
+        // Active users: the same definition Overview uses (audit ADM-07),
+        // anyone who posted, commented, liked, checked in, RSVP'd, reviewed,
+        // followed or shared a vibe in the last 30 days. This used to count
+        // check-ins and RSVPs only.
+        const { data: activeUsers, error: activeError } = await supabase
+          .rpc('admin_active_users', { p_days: 30 });
+        if (activeError) throw activeError;
 
         setStats({
           totalUsers: usersRes.count ?? 0,
-          monthlyActiveUsers: activeUserIds.size,
+          monthlyActiveUsers: typeof activeUsers === 'number' ? activeUsers : 0,
           totalVenues: venuesRes.count ?? 0,
           totalEvents: eventsRes.count ?? 0,
           activePromotions: promoRes.count ?? 0,

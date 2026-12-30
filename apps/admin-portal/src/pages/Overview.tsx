@@ -118,10 +118,10 @@ export default function Overview() {
           .from('profiles')
           .select('id', { count: 'exact', head: true })
           .gt('created_at', new Date(Date.now() - 7 * 86400000).toISOString()),
-        supabase
-          .from('profiles')
-          .select('id', { count: 'exact', head: true })
-          .gt('updated_at', new Date(Date.now() - 30 * 86400000).toISOString()),
+        // One definition of "active", shared with Analytics (audit ADM-07).
+        // This was profiles with updated_at in the last 30 days: a migration
+        // that touched every profile made it read 100% for a month.
+        supabase.rpc('admin_active_users', { p_days: 30 }),
       ]);
       setStats({
         totalUsers: usersRes.count ?? 0,
@@ -129,7 +129,7 @@ export default function Overview() {
         activePromotions: promoRes.count ?? 0,
         paidPlans: paidRes.count ?? 0,
         newUsersThisWeek: newUsersRes.count ?? 0,
-        mau: mauRes.count ?? 0,
+        mau: typeof mauRes.data === 'number' ? mauRes.data : 0,
       });
       setLoading(false);
     }
@@ -336,7 +336,7 @@ export default function Overview() {
       { metric: 'Total venues', value: stats.totalVenues },
       { metric: 'Active promotions', value: stats.activePromotions },
       { metric: 'New users this week', value: stats.newUsersThisWeek },
-      { metric: 'Monthly active users', value: stats.mau },
+      { metric: 'Active users (did something in the app, last 30 days)', value: stats.mau },
       ...roles.map(r => ({ metric: `Users — ${r.label}`, value: r.value })),
       ...topVenues.map(v => ({ metric: `Check-ins (30d) — ${v.label}`, value: v.value })),
     ], ['metric', 'value']);
@@ -401,9 +401,9 @@ export default function Overview() {
           sparkline={userGrowth.slice(-12)}
         />
         <MetricCard
-          title="MAU"
+          title="Active users"
           value={loading ? '—' : stats.mau.toLocaleString()}
-          sub="30-day"
+          sub="took an action · 30d"
           icon={Activity}
         />
         <MetricCard
