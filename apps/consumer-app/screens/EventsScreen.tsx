@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -21,6 +21,7 @@ import { useTheme, polished } from '../contexts/ThemeContext';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useRenderWindow } from '../lib/renderWindow';
 import { formatLagos } from '../lib/lagosTime';
 
 interface Event {
@@ -127,7 +128,7 @@ export default function EventsScreen() {
     Orbitron_900Black,
   });
 
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   // Refetch events on every focus so newly-created events appear after
   // navigating away and coming back. RSVPs too: they used to load once on
@@ -396,6 +397,10 @@ export default function EventsScreen() {
 
   const featuredEvents = filteredEvents.filter((e) => e.is_featured);
   const regularEvents = filteredEvents.filter((e) => !e.is_featured);
+  // Up to 100 events, rendered a page at a time (lib/renderWindow.ts).
+  const eventsWindow = useRenderWindow(regularEvents.length, {
+    resetKey: `${activeFilter}|${focusedEvent?.id ?? ''}`,
+  });
 
   if (!fontsLoaded) return null;
 
@@ -419,6 +424,8 @@ export default function EventsScreen() {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={{ paddingBottom: tabBarSpace }}
+        onScroll={eventsWindow.onScroll}
+        scrollEventThrottle={eventsWindow.scrollEventThrottle}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -614,7 +621,7 @@ export default function EventsScreen() {
               )}
             </View>
           ) : (
-            regularEvents.map((event) => {
+            regularEvents.slice(0, eventsWindow.count).map((event) => {
               const imgUri = getEventImage(event);
               const hasTickets = !!getTicketUrl(event);
               return (

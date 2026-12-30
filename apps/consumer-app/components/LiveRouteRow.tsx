@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
 import { type as T, space as S, radius as R, tracking } from '../theme/tokens';
@@ -34,7 +35,7 @@ import { SEVERITY, VS_USUAL, extraMinutes, type LiveRoute } from '../lib/traffic
  */
 export const LiveRouteRow = ({ route, compact = false }: { route: LiveRoute; compact?: boolean }) => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const severity = route.severity ? SEVERITY[route.severity] : null;
   const tone: string = severity ? colors[severity.tone] : colors.textFaint;

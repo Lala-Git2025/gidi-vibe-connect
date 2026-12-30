@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -119,7 +119,7 @@ const PolishedRing = ({ kind, rotation, seen, children }: PolishedRingProps) => 
 
 export const StorySection = () => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const ringRotation = useRingRotation();
 
   const { open: openStoryCreator, subscribeUploaded } = useStoryCreator();

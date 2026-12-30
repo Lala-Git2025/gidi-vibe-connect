@@ -82,7 +82,8 @@ const POST_COLUMNS =
   'id, user_id, content, media_urls, location, community_id, visibility, ' +
   'likes_count, comments_count, created_at, is_hidden, hidden_reason, post_type';
 
-const FEED_LIMIT = 50;
+/** One page of the feed. Older pages load as the reader scrolls (audit PERF-03). */
+export const FEED_LIMIT = 50;
 
 /**
  * Below this many posts the Following lane isn't worth showing as a landing
@@ -112,7 +113,7 @@ const withAuthors = async (posts: any[]): Promise<FeedPost[]> => {
  * The source ids come from one RPC rather than two client queries whose results
  * are then thrown away — see following_feed_sources() in the migration.
  */
-export const fetchFollowingFeed = async (currentUserId: string): Promise<FeedPost[]> => {
+export const fetchFollowingFeed = async (currentUserId: string, before?: string): Promise<FeedPost[]> => {
   const { data: sources, error: srcError } = await supabase
     .rpc('following_feed_sources')
     .maybeSingle();
@@ -133,10 +134,13 @@ export const fetchFollowingFeed = async (currentUserId: string): Promise<FeedPos
     clauses.push(`community_id.in.(${communityIds.join(',')})`);
   }
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('social_posts')
     .select(`${POST_COLUMNS}, communities(name)`)
-    .or(clauses.join(','))
+    .or(clauses.join(','));
+  // `before` pages backwards from the oldest post already loaded.
+  if (before) query = query.lt('created_at', before);
+  const { data, error } = await query
     .order('created_at', { ascending: false })
     .limit(FEED_LIMIT);
   if (error) throw error;
@@ -149,10 +153,12 @@ export const fetchFollowingFeed = async (currentUserId: string): Promise<FeedPos
  * The open pool. RLS has already removed anything this viewer may not see, so
  * this asks for everything and takes what it gets.
  */
-export const fetchDiscoverFeed = async (): Promise<FeedPost[]> => {
-  const { data, error } = await supabase
+export const fetchDiscoverFeed = async (before?: string): Promise<FeedPost[]> => {
+  let query = supabase
     .from('social_posts')
-    .select(`${POST_COLUMNS}, communities(name)`)
+    .select(`${POST_COLUMNS}, communities(name)`);
+  if (before) query = query.lt('created_at', before);
+  const { data, error } = await query
     .order('created_at', { ascending: false })
     .limit(FEED_LIMIT);
   if (error) throw error;

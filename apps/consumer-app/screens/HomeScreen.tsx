@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -65,7 +65,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => { loadVenues(); }, [loadVenues]));
 
   const [fontsLoaded] = useFonts({ Orbitron_700Bold, Orbitron_900Black });
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   // Awaits the real request rather than holding the spinner open for a fixed
   // 600ms and hoping — the previous version remounted a child and guessed.

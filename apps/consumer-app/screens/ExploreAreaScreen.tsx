@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Dimensions, Image, ActivityIndicator, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -40,7 +40,7 @@ export default function ExploreAreaScreen() {
   const [showLadder, setShowLadder] = useState(false);
 
   const [fontsLoaded] = useFonts({ Orbitron_900Black });
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   // If navigated from a Discover neighbourhood tile (or anywhere passing
   // `{ area: '<name>' }`), pre-select that area on mount.

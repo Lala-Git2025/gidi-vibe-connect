@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -76,7 +76,7 @@ const formatTimeAgo = (iso: string): string => {
 
 const Bell = () => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const [open, setOpen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);

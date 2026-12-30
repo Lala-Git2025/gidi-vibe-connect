@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -78,9 +78,10 @@ export const SocialDrawer = ({
     return COLOR_PALETTE[hash % COLOR_PALETTE.length];
   };
 
-  if (!visible) return null;
+  // Before the early return: a hook may not run on some renders and not others.
+  const styles = useMemo(() => getStyles(colors, insets), [colors, insets]);
 
-  const styles = getStyles(colors, insets);
+  if (!visible) return null;
 
   const backdropOpacity = slideAnim.interpolate({
     inputRange: [0, 1],

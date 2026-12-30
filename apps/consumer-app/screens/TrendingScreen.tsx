@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useMemo } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity, Image,
   ActivityIndicator, RefreshControl,
@@ -32,7 +32,7 @@ export default function TrendingScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const { venues, loading, failed, load } = useTrending(30);
   const [refreshing, setRefreshing] = useState(false);
   const [fontsLoaded] = useFonts({ Orbitron_900Black });
