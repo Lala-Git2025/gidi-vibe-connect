@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
@@ -42,7 +42,7 @@ interface Props {
 
 export const TrafficRow = ({ report, index = 0, variant = 'row' }: Props) => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const severity = SEVERITY[report.severity];
   const tone: string = colors[severity.tone];
   const hero = variant === 'hero';

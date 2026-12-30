@@ -1,6 +1,7 @@
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { configureProbe, probeNow, reportNetworkResult } from '../lib/connectivity';
 
 // Supabase configuration.
 // Exported because lib/uploadFile.ts talks to the Storage REST endpoint
@@ -36,15 +37,35 @@ const fetchWithTimeout: typeof fetch = (input, init = {}) => {
     url.includes('/functions/v1/') || (url.includes('/storage/v1/object/') && method !== 'GET');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), slow ? SLOW_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, slow ? SLOW_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   // Keep honouring a caller's own signal (supabase-js passes one for .abortSignal()).
   const outer = init.signal;
   if (outer) {
     if (outer.aborted) controller.abort();
     else outer.addEventListener('abort', () => controller.abort());
   }
-  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  // Any HTTP answer means the network is up; no answer (or our own deadline)
+  // means it is not. A caller cancelling its own request says nothing either
+  // way. See lib/connectivity.ts.
+  return fetch(input, { ...init, signal: controller.signal })
+    .then(
+      response => {
+        reportNetworkResult(true);
+        return response;
+      },
+      err => {
+        if (timedOut || !(outer?.aborted)) reportNetworkResult(false);
+        throw err;
+      },
+    )
+    .finally(() => clearTimeout(timer));
 };
+
+configureProbe(`${SUPABASE_URL}/auth/v1/health`, { apikey: SUPABASE_PUBLISHABLE_KEY });
 
 // React Native has no localStorage, so without an explicit store auth-js keeps
 // the session in memory and every cold start signs the user out.
@@ -60,6 +81,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 
 // Refresh tokens only while the app is in the foreground.
 AppState.addEventListener('change', (state) => {
-  if (state === 'active') supabase.auth.startAutoRefresh();
-  else supabase.auth.stopAutoRefresh();
+  if (state === 'active') {
+    supabase.auth.startAutoRefresh();
+    probeNow();
+  } else supabase.auth.stopAutoRefresh();
 });

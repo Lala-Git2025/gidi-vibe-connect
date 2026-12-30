@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../config/supabase';
@@ -18,7 +18,7 @@ interface Props {
 
 export const PollCard = ({ postId, currentUserId }: Props) => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const [options, setOptions] = useState<PollOption[]>([]);
   const [myVoteOptionId, setMyVoteOptionId] = useState<string | null>(null);

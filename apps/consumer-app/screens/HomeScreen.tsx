@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -15,6 +15,7 @@ import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-font
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
 import { lagosClock } from '../lib/lagosTime';
+import { useOnReconnect } from '../lib/useConnectivity';
 
 /**
  * Each tile now carries the params that actually filter the destination.
@@ -65,7 +66,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => { loadVenues(); }, [loadVenues]));
 
   const [fontsLoaded] = useFonts({ Orbitron_700Bold, Orbitron_900Black });
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   // Awaits the real request rather than holding the spinner open for a fixed
   // 600ms and hoping — the previous version remounted a child and guessed.
@@ -74,6 +75,9 @@ export default function HomeScreen() {
     await loadVenues();
     setRefreshing(false);
   };
+
+  // Reload when a dropped connection comes back (lib/connectivity.ts).
+  useOnReconnect(() => { onRefresh(); });
 
   // The eyebrow used to read "Tonight in Lagos" at every hour, including nine
   // in the morning with "Monday Morning" printed directly underneath it.

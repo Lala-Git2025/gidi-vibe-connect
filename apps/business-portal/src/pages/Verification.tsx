@@ -18,7 +18,7 @@ const CATEGORIES = [
 ];
 
 export default function Verification() {
-  const { user, profile } = useBusinessAuth();
+  const { user } = useBusinessAuth();
   const [request, setRequest] = useState<VerificationRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -50,13 +50,16 @@ export default function Verification() {
     setLoading(false);
   };
 
+  // fetchRequest reads nothing but `user`, so `user` is the dependency.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchRequest(); }, [user]);
 
-  // Pre-fill email from auth on first render
+  // Pre-fill the email from the account, without overwriting anything typed.
+  // (A second line here set the business name to '' when it was already
+  // empty: it did nothing, and is gone.)
   useEffect(() => {
-    if (user?.email && !businessEmail) setBusinessEmail(user.email);
-    if (profile?.full_name && !businessName) setBusinessName('');
-  }, [user, profile]);
+    if (user?.email) setBusinessEmail(current => current || user.email!);
+  }, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

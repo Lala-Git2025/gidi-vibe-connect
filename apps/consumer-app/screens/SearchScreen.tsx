@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import {
   StyleSheet, Text, View, ScrollView, TouchableOpacity,
   TextInput, ActivityIndicator, Keyboard,
@@ -62,7 +62,7 @@ export default function SearchScreen() {
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const { areas: areasWithVenues } = useAreasWithVenues();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const [query, setQuery] = useState('');
   /** Groups the user has asked to see in full, reset whenever the query does. */

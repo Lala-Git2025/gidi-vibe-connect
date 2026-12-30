@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,7 +29,7 @@ const PREVIEW_COUNT = 3;
 export const TrafficAlert = () => {
   const { colors } = useTheme();
   const navigation = useNavigation();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
   const { fresh, earlier, all, newestAt, silent, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
   const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
 

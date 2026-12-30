@@ -12,7 +12,9 @@ import { supabase } from '../config/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { NewsReader } from '../components/NewsReader';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useRenderWindow } from '../lib/renderWindow';
 import { formatLagos } from '../lib/lagosTime';
+import { useOnReconnect } from '../lib/useConnectivity';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -284,7 +286,7 @@ export default function NewsScreen() {
   const route = useRoute();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const [news, setNews]                 = useState<NewsItem[]>([]);
   const [loading, setLoading]           = useState(true);
@@ -369,6 +371,9 @@ export default function NewsScreen() {
     }
   };
 
+  // Reload when a dropped connection comes back (lib/connectivity.ts).
+  useOnReconnect(() => { fetchNews(true); });
+
   useEffect(() => {
     fetchNews();
     const interval = setInterval(() => fetchNews(), REFRESH_INTERVAL);
@@ -431,6 +436,8 @@ export default function NewsScreen() {
   const earlier  = today.length < THIN_FEED
     ? filtered.filter(item => hoursAgo(item.publish_date) > MAX_AGE_HOURS).slice(0, BACKFILL_CAP)
     : [];
+  // Up to 80 stories today, rendered a page at a time (lib/renderWindow.ts).
+  const latestWindow = useRenderWindow(latest.length, { resetKey: activeCategory });
 
   // Opens the in-app reader. Was Linking.openURL — every tap left the app.
   const openArticle = (item: NewsItem) => setReading(item);
@@ -537,6 +544,8 @@ export default function NewsScreen() {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={{ paddingBottom: tabBarSpace }}
+        onScroll={latestWindow.onScroll}
+        scrollEventThrottle={latestWindow.scrollEventThrottle}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => fetchNews(true)} tintColor={colors.primary} />
         }
@@ -689,7 +698,7 @@ export default function NewsScreen() {
                   <Text style={styles.sectionTitle}>Latest News</Text>
                   <Text style={styles.sectionCount}>{latest.length} articles</Text>
                 </View>
-                {latest.map((article, i) => renderRow(article, `news-card-${i}`))}
+                {latest.slice(0, latestWindow.count).map((article, i) => renderRow(article, `news-card-${i}`))}
               </View>
             )}
 

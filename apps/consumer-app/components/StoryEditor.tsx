@@ -9,7 +9,7 @@
  *   • Long-press any overlay to delete it
  */
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -180,7 +180,7 @@ const DraggableOverlay = ({
 
 export const StoryEditor = ({ uri, mediaType, onDone, onCancel }: Props) => {
   const { colors } = useTheme();
-  const styles = getStyles(colors);
+  const styles = useMemo(() => getStyles(colors), [colors]);
 
   const [textOverlays, setTextOverlays] = useState<TextOverlay[]>([]);
   const [stickerOverlays, setStickerOverlays] = useState<StickerOverlay[]>([]);
