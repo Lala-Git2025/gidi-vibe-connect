@@ -2,8 +2,7 @@
 -- the stat increment that earned them.
 --
 -- Two catalogues had grown side by side. user_badges.badge_id references
--- badge_definitions (9 rows, emoji stored as mojibake, requirement types such
--- as 'checkins' that match no user_stats column). check_and_award_badges
+-- badge_definitions (9 rows, emoji stored as mojibake). check_and_award_badges
 -- iterated the other table, badges (21 rows), and inserted badges.id into
 -- user_badges. The first time anyone qualified for a badge, that insert broke
 -- the foreign key, and the exception rolled back the increment_user_stat call
@@ -12,20 +11,43 @@
 --
 -- badge_definitions stays the catalogue, because it is what the foreign key
 -- points at and re-pointing the key would mean dropping it. The 21 badges the
--- profile screen has shown as goals are copied in under the same ids. The 9
--- old definitions are switched off (is_active = false), not deleted. The
--- badges table is left in place, unread, with its grants removed.
+-- profile screen has shown as goals are copied in under the same ids, in
+-- badge_definitions' own vocabulary, which its CHECK constraints enforce:
+--   requirement_type  venues_visited -> checkins, events_attended -> events,
+--                     reviews_written -> reviews, photos_uploaded -> photos,
+--                     posts_created -> posts
+--   category          event -> social, photographer and reviewer -> contributor
+-- The 9 old definitions are switched off and renamed "<name> (retired)",
+-- because five of their names (Explorer, Photographer, Social Butterfly,
+-- First Review, Critic) are taken by the new set and name is UNIQUE. Nobody
+-- holds any of them (user_badges was empty). The badges table is left in
+-- place, unread, with its grants removed.
+
+UPDATE public.badge_definitions
+   SET is_active = false,
+       name      = name || ' (retired)'
+ WHERE id NOT IN (SELECT id FROM public.badges)
+   AND name NOT LIKE '% (retired)';
 
 INSERT INTO public.badge_definitions
   (id, name, description, icon_emoji, category, requirement_type, requirement_count, points, is_active)
-SELECT b.id, b.name, b.description, b.icon, b.category, b.requirement_type, b.requirement_value, b.xp_reward, true
+SELECT b.id, b.name, b.description, b.icon,
+       CASE b.category
+         WHEN 'explorer' THEN 'explorer'
+         WHEN 'social'   THEN 'social'
+         WHEN 'event'    THEN 'social'
+         ELSE 'contributor'
+       END,
+       CASE b.requirement_type
+         WHEN 'venues_visited'  THEN 'checkins'
+         WHEN 'events_attended' THEN 'events'
+         WHEN 'reviews_written' THEN 'reviews'
+         WHEN 'photos_uploaded' THEN 'photos'
+         WHEN 'posts_created'   THEN 'posts'
+       END,
+       b.requirement_value, b.xp_reward, true
   FROM public.badges b
 ON CONFLICT (id) DO NOTHING;
-
-UPDATE public.badge_definitions
-   SET is_active = false
- WHERE id NOT IN (SELECT id FROM public.badges)
-   AND is_active;
 
 CREATE OR REPLACE FUNCTION public.check_and_award_badges(p_user_id uuid)
  RETURNS TABLE(badge_name text, badge_icon text, xp_earned integer)
@@ -54,12 +76,12 @@ BEGIN
      WHERE is_active AND requirement_count IS NOT NULL
   LOOP
     CASE badge_record.requirement_type
-      WHEN 'venues_visited'  THEN stat_value := user_stats_record.venues_visited;
-      WHEN 'events_attended' THEN stat_value := user_stats_record.events_attended;
-      WHEN 'reviews_written' THEN stat_value := user_stats_record.reviews_written;
-      WHEN 'photos_uploaded' THEN stat_value := user_stats_record.photos_uploaded;
-      WHEN 'posts_created'   THEN stat_value := user_stats_record.posts_created;
-      ELSE CONTINUE;
+      WHEN 'checkins' THEN stat_value := user_stats_record.venues_visited;
+      WHEN 'events'   THEN stat_value := user_stats_record.events_attended;
+      WHEN 'reviews'  THEN stat_value := user_stats_record.reviews_written;
+      WHEN 'photos'   THEN stat_value := user_stats_record.photos_uploaded;
+      WHEN 'posts'    THEN stat_value := user_stats_record.posts_created;
+      ELSE CONTINUE;  -- 'manual' badges are awarded by hand
     END CASE;
 
     IF stat_value >= badge_record.requirement_count THEN

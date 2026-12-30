@@ -32,6 +32,21 @@ const hexToRgba = (hex: string, opacity: number): string => {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 };
 
+// badge_definitions.requirement_type, as a badge's goal reads on screen.
+const REQUIREMENT_LABELS: Record<string, [one: string, many: string]> = {
+  checkins: ['venue visit', 'venue visits'],
+  events: ['event', 'events'],
+  reviews: ['review', 'reviews'],
+  photos: ['photo', 'photos'],
+  posts: ['post', 'posts'],
+};
+
+const requirementLabel = (type: string, count: number) => {
+  const label = REQUIREMENT_LABELS[type];
+  if (!label) return `${count} ${type.replace(/_/g, ' ')}`;
+  return `${count} ${count === 1 ? label[0] : label[1]}`;
+};
+
 export default function ProfileScreen() {
   // Load Orbitron font
   const [fontsLoaded] = useFonts({
@@ -1141,7 +1156,7 @@ export default function ProfileScreen() {
                     <Text style={styles.lockedBadgeIcon}>{badge.icon}</Text>
                     <Text style={styles.lockedBadgeName}>{badge.name}</Text>
                     <Text style={styles.lockedBadgeReq}>
-                      {badge.requirement_value} {badge.requirement_type.replace(/_/g, ' ')}
+                      {requirementLabel(badge.requirement_type, badge.requirement_value)}
                     </Text>
                   </View>
                 ))}
