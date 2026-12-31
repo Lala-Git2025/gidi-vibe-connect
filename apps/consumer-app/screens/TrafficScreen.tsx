@@ -8,59 +8,38 @@ import { useTheme } from '../contexts/ThemeContext';
 import { LoadError } from '../components/LoadError';
 import { useFonts, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { type as T, space as S, gutter, tracking } from '../theme/tokens';
-import { TrafficRow } from '../components/TrafficRow';
 import { LiveRouteRow } from '../components/LiveRouteRow';
 import { LiveDot } from '../components/LiveDot';
-import {
-  useTrafficReports, useLiveRoutes, trafficHeader, timeAgo, shortDate,
-  newestLiveAt, LIVE_STALE_MS,
-} from '../lib/traffic';
+import { useLiveRoutes, trafficHeader, timeAgo } from '../lib/traffic';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
 
 /**
- * Everything the app knows about the roads, in two kinds of row.
- *
- * "Right now": every curated corridor with its live Google travel time,
- * worst first. Quantitative, always fresh, silent on causes.
- *
- * "Reported" / "Earlier": the radio reports, split by whether they still
- * describe the road. Qualitative — the accident, the spillage, the closure —
- * and only as current as the last post.
+ * Every curated corridor with its live Google reading, worst first. The radio
+ * reports that sat under them ("Reported", "Reported earlier") were removed on
+ * 2026-12-31; see lib/traffic.ts.
  */
 export default function TrafficScreen() {
   const navigation = useNavigation();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const styles = useMemo(() => getStyles(colors), [colors]);
-  const { fresh, earlier, all, newestAt, silent, loading: reportsLoading, failed: reportsFailed, load: loadReports } = useTrafficReports();
-  const { routes, loading: liveLoading, failed: liveFailed, load: loadLive } = useLiveRoutes();
+  const { routes, loading, failed, load } = useLiveRoutes();
   const [refreshing, setRefreshing] = useState(false);
 
   const [fontsLoaded] = useFonts({ Orbitron_900Black });
 
-  const load = useCallback(() => { loadReports(); loadLive(); }, [loadReports, loadLive]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([loadReports(), loadLive()]);
+    await load();
     setRefreshing(false);
   };
 
   if (!fontsLoaded) return null;
 
-  const loading = reportsLoading && liveLoading;
-  const nothing = all.length === 0 && routes.length === 0;
-
-  const liveAt = newestLiveAt(routes);
-  const liveFresh = liveAt !== null && Date.now() - liveAt <= LIVE_STALE_MS;
-
-  // Verdict and age together, describing one source. Previously the verdict
-  // preferred the live corridors while the age beside it was the max of both,
-  // so the header summarised the roads from Google and dated that summary with
-  // whichever half happened to be newer.
-  const head = trafficHeader(routes, all, newestAt);
-  const sourceName = all[0]?.source_name;
+  const nothing = routes.length === 0;
+  const head = trafficHeader(routes);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -103,7 +82,7 @@ export default function TrafficScreen() {
 
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: S.huge }} />
-        ) : nothing && (reportsFailed || liveFailed) ? (
+        ) : nothing && failed ? (
           <LoadError message="Couldn't load traffic" onRetry={load} />
         ) : nothing ? (
           <View style={styles.empty}>
@@ -115,67 +94,24 @@ export default function TrafficScreen() {
           </View>
         ) : (
           <>
-            {routes.length > 0 && (
-              <View style={styles.section}>
-                <View style={styles.sectionHead}>
-                  <Text style={styles.sectionLabel}>Right now</Text>
-                  {liveAt !== null && (
-                    <Text style={styles.sectionMeta}>via Google · {timeAgo(liveAt)}</Text>
-                  )}
-                </View>
-                {!liveFresh && (
-                  <Text style={styles.sectionNote}>
-                    This reading is older than it should be — the live check may not have run recently.
-                  </Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Text style={styles.sectionLabel}>Right now</Text>
+                {head.at !== null && (
+                  <Text style={styles.sectionMeta}>via Google · {timeAgo(head.at)}</Text>
                 )}
-                <View style={styles.rows}>
-                  {routes.map(route => <LiveRouteRow key={route.route_key} route={route} />)}
-                </View>
               </View>
-            )}
-
-            {/* The radio half has gone quiet for over a day: say so, rather
-                than dropping the section and leaving a dead source looking
-                like clear roads (audit DATA-001). */}
-            {silent && (
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Reported</Text>
+              {!head.fresh && (
                 <Text style={styles.sectionNote}>
-                  No reports from {silent.sourceName ?? 'the traffic radio'} since {shortDate(silent.since)}, so
-                  nothing here says why a road is slow.{routes.length > 0 ? ' The live times above come from Google and are unaffected.' : ''}
+                  This reading is older than it should be. The live check may not have run recently.
                 </Text>
+              )}
+              <View style={styles.rows}>
+                {routes.map(route => <LiveRouteRow key={route.route_key} route={route} />)}
               </View>
-            )}
+            </View>
 
-            {fresh.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Reported</Text>
-                <View style={styles.rows}>
-                  {fresh.map((report, i) => (
-                    <TrafficRow key={report.id} report={report} index={i} variant={i === 0 ? 'hero' : 'row'} />
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {earlier.length > 0 && (
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Reported earlier</Text>
-                <Text style={styles.sectionNote}>
-                  Over four hours old — the road may have cleared since.
-                </Text>
-                <View style={styles.rows}>
-                  {earlier.map((report, i) => (
-                    <TrafficRow key={report.id} report={report} index={fresh.length + i} />
-                  ))}
-                </View>
-              </View>
-            )}
-
-            <Text style={styles.source}>
-              {routes.length > 0 ? 'Live times via Google. ' : ''}
-              {sourceName ? `Reports via ${sourceName}, summarised for Gidi Connect.` : ''}
-            </Text>
+            <Text style={styles.source}>Live times via Google.</Text>
           </>
         )}
       </ScrollView>

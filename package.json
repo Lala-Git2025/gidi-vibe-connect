@@ -8,7 +8,6 @@
     "news-agent": "node scripts/lagos-news-agent.js",
     "events-agent": "node scripts/lagos-events-agent.js",
     "events-agent:write": "node scripts/lagos-events-agent.js --write --retire",
-    "traffic-agent": "node scripts/lagos-traffic-agent.js",
     "news-clean": "node scripts/delete-old-news.js",
     "news-remove-duplicates": "node scripts/remove-duplicate-news.js",
     "news-delete-fake": "node scripts/delete-fake-news.js",

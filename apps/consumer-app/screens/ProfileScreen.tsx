@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Application from 'expo-application';
 import { supabase } from '../config/supabase';
 import { TERMS_URL } from '../lib/terms';
+import { useTabRootBack } from '../lib/useTabRootBack';
 import { EMAIL_CONFIRMED_URL, isEmailNotConfirmed, resendConfirmation } from '../lib/confirmEmail';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme, polished } from '../contexts/ThemeContext';
@@ -55,6 +56,8 @@ const PROFILE_TAB_LABELS = {
 } as const;
 
 export default function ProfileScreen() {
+  // Android's back button: Home after a tab-bar tap, else back to the opener.
+  useTabRootBack();
   // Load Orbitron font
   const [fontsLoaded] = useFonts({
     Orbitron_700Bold,

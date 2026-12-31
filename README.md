@@ -115,7 +115,7 @@ gidi-vibe-connect/
 | Database | Supabase (PostgreSQL) |
 | Auth | Supabase Auth (email/password) |
 | Storage | Supabase Storage (avatars, social-media, venue-photos, event-images) |
-| Edge Functions | create-venue, delete-account, live-traffic, lagos-traffic, media-cleanup, agent-runner |
+| Edge Functions | create-venue, delete-account, live-traffic, news-ingest, media-cleanup, agent-runner |
 | News automation | GitHub Actions (every hour) + macOS launchd (every 3h) |
 
 ---

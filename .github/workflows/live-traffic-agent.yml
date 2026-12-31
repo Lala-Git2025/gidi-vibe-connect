@@ -1,8 +1,7 @@
 name: Live Traffic Agent (Manual / Fallback)
 
-# The quantitative half of the traffic feature: Google Routes API travel-time
-# readings for a curated set of Lagos corridors. Pairs with traffic-agent.yml
-# (the radio-narrative half) — see scripts/live-traffic-agent.js for why both.
+# The traffic feature's only source: Google Routes API travel-time readings
+# for a curated set of Lagos corridors (see scripts/live-traffic-agent.js).
 #
 # ── NO LONGER SCHEDULED. pg_cron owns the cadence now. ──────────────────────
 #

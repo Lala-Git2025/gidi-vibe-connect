@@ -3,19 +3,11 @@
 /**
  * Gidi Connect — live traffic agent (Google Routes API).
  *
- * The quantitative half of a hybrid. For each route in ROUTES it asks Google
- * how long the drive takes RIGHT NOW versus how long it typically takes with
- * no traffic, and derives a severity from the ratio. That number is always
- * fresh — it does not depend on anyone at a radio station posting anything.
- *
- * It deliberately does not replace lagos-traffic-agent.js. This agent can say
- * "Third Mainland Bridge is 3× slower than normal"; it cannot say why. The
- * radio pipeline says "a flatbed truck spilled its load near Ajibade Bus
- * Stop" — the detail people actually act on — but only when someone posts,
- * which in practice is a few times a day. The two signals answer different
- * questions and sit side by side in the app. (This app ran on TomTom's
- * traffic API before, and dropped it for the radio pipeline precisely because
- * a number alone wasn't enough. That lesson is why this is additive.)
+ * For each route in ROUTES it asks Google how long the drive takes RIGHT NOW
+ * versus how long it typically takes with no traffic, and derives a severity
+ * from the ratio. Since 2026-12-31 this is the app's only traffic source: the
+ * Lagos Traffic Radio half beside it (which said WHY a road was bad, but only
+ * when someone posted) was removed after six weeks of writing nothing.
  *
  * Routes are given as place-name ADDRESSES, not coordinates, and Google's own
  * geocoding resolves them. Hand-typing lat/lng from memory is how a route
@@ -23,8 +15,7 @@
  * address at least fails loudly.
  *
  * Severity excludes 'closed' on purpose — a closed road and a very slow one
- * are indistinguishable to a duration ratio. Only a human-sourced report can
- * make that call, so it stays with traffic_reports.
+ * are indistinguishable to a duration ratio, so the app never says "closed".
  *
  * Usage:
  *   node scripts/live-traffic-agent.js            # dry run — fetch and print, write nothing

@@ -57,9 +57,8 @@ This line is parsed by the runner.`,
 };
 
 // Note: Lagos traffic classification was originally going to be a Claude agent,
-// but it's a pure read-only classification task with no user-facing actions,
-// so it was switched to Gemini Flash (free tier) and runs directly out of
-// scripts/lagos-traffic-agent.js without going through agent-runner.
+// then ran on Gemini outside agent-runner. That radio half was removed on
+// 2026-12-31; traffic now comes only from Google's Routes API (live-traffic).
 
 export const AGENTS: Record<string, AgentDefinition> = {
   moderation_triage: MODERATION_TRIAGE,
