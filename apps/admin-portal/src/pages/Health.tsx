@@ -58,10 +58,9 @@ export default function Health() {
       };
     };
 
-    const [traffic, readings, radio, news, events, reports, flagRows] = await Promise.all([
+    const [traffic, readings, news, events, reports, flagRows] = await Promise.all([
       newest('traffic_live_routes', 'updated_at'),
       newest('traffic_route_readings', 'observed_at'),
-      newest('traffic_reports', 'scraped_at'),
       newest('news', 'created_at'),
       newest('events', 'created_at'),
       newest('post_reports', 'created_at'),
@@ -81,13 +80,6 @@ export default function Health() {
         key: 'readings', label: 'Traffic history',
         detail: 'Append-only reading log',
         ageMinutes: newestAge(readings.at), staleAfterMinutes: 4 * 60, count: readings.count,
-      },
-      // The station posts a few times a day and goes quiet overnight, so only
-      // a full day without a report means the source is broken.
-      {
-        key: 'radio', label: 'Traffic radio reports',
-        detail: 'Lagos Traffic Radio 96.1FM, checked every 20 minutes',
-        ageMinutes: newestAge(radio.at), staleAfterMinutes: 24 * 60, count: radio.count,
       },
       // A dozen feeds, checked every 30 minutes. Overnight Lagos is quieter,
       // but six hours with not one new story from any of them means the job

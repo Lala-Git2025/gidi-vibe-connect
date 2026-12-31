@@ -17,7 +17,7 @@
 // only that one; they are accepted from callers but never used here.
 //
 // Deno only (reads Deno.env). The runtime-agnostic modules in this folder
-// (lagos-corridors.js, lagos-traffic.js) must not import it.
+// (lagos-corridors.js, gidi-news.js) must not import it.
 
 const clean = (v: string | undefined): string | undefined =>
   v?.trim().replace(/^["']|["']$/g, '') || undefined;

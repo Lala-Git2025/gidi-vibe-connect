@@ -14,6 +14,7 @@ import { StorySection } from '../components/StorySection';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useTabRootBack } from '../lib/useTabRootBack';
 import { lagosClock } from '../lib/lagosTime';
 import { useOnReconnect } from '../lib/useConnectivity';
 import { useAuthKey } from '../lib/authUser';
@@ -49,6 +50,8 @@ const categories: Category[] = [
 
 export default function HomeScreen() {
   const navigation = useNavigation();
+  // Android's back button leaves the app from Home (lib/tabBack.ts).
+  useTabRootBack();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const authKey = useAuthKey();

@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Glass, hasLiquidGlass } from './Glass';
 import { useTheme, polished } from '../contexts/ThemeContext';
+import { FROM_TAB_BAR_PARAM } from '../lib/tabBack';
 
 /** Dark ink on the gold pill, as the old bar had it. */
 const ON_GOLD = '#18181B';
@@ -69,7 +70,9 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
             const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) {
               Haptics.selectionAsync().catch(() => {});
-              navigation.navigate(route.name);
+              // Marks the visit as a tab-bar jump, so the screen shows no back
+              // arrow and Android's back goes Home (lib/tabBack.ts).
+              navigation.navigate(route.name, { [FROM_TAB_BAR_PARAM]: true });
             }
           };
 

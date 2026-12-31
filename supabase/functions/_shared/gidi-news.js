@@ -6,7 +6,7 @@
  *   scripts/lagos-news-agent.js      Node, the manual fallback for the above
  *   scripts/gidi-news-editor-agent.js Node, drains a briefing backlog by hand
  *
- * Same rule as lagos-corridors.js and lagos-traffic.js: plain ESM, `fetch`,
+ * Same rule as lagos-corridors.js: plain ESM, `fetch`,
  * `URL` and `Date` only. No `require`, no `process`, no `node:` imports, no
  * Deno globals, and no HTML or XML parser import (neither cheerio nor
  * deno-dom resolves in the other runtime). Feeds and pages are read with the

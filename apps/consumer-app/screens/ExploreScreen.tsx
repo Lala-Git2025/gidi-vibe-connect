@@ -23,6 +23,7 @@ import { VenueOffers } from '../components/VenueOffers';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { useTheme } from '../contexts/ThemeContext';
 import { ensureTermsAccepted } from '../lib/terms';
+import { useTabRootBack } from '../lib/useTabRootBack';
 import { hasRating } from '../lib/trending';
 import { LAGOS_AREAS, countByArea, matchArea } from '../lib/areas';
 import { LoadError } from '../components/LoadError';
@@ -545,6 +546,7 @@ function VenueDetailModal({
 export default function ExploreScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  const { showBackArrow, goBack } = useTabRootBack();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const [activeCategory, setActiveCategory] = useState('All');
@@ -750,14 +752,21 @@ export default function ExploreScreen() {
       >
         {/* ── Header ── */}
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => navigation.goBack()}
-            style={styles.backButtonContainer}
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.primary} />
-          </TouchableOpacity>
+          {/* Only when another screen opened this tab: from the tab bar there
+              is nothing to go back to (lib/tabBack.ts). */}
+          {showBackArrow ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={goBack}
+              style={styles.backButtonContainer}
+            >
+              <Ionicons name="arrow-back" size={24} color={colors.primary} />
+            </TouchableOpacity>
+          ) : (
+            // Same size as the arrow, so the header doesn't shift between the two.
+            <View style={{ width: 40, height: 40 }} />
+          )}
           <Text style={styles.appName}>EXPLORE</Text>
           <View style={{ width: 40 }} />
         </View>

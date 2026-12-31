@@ -15,6 +15,7 @@ import { useTheme, polished } from '../contexts/ThemeContext';
 import { NotificationsBell } from '../components/NotificationsBell';
 import { supabase } from '../config/supabase';
 import { resolveMediaUrl, useMediaUrl } from '../lib/media';
+import { useTabRootBack } from '../lib/useTabRootBack';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -353,6 +354,8 @@ function CommentComposer({
 export default function SocialScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  // Android's back button: Home after a tab-bar tap, else back to the opener.
+  useTabRootBack();
   const { colors, activeTheme } = useTheme();
   const insets = useSafeAreaInsets();
   // The tab bar floats over the screen now, so the list is padded to clear

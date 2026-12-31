@@ -21,6 +21,7 @@ import { useTheme, polished } from '../contexts/ThemeContext';
 import { LoadError } from '../components/LoadError';
 import { Ionicons } from '@expo/vector-icons';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
+import { useTabRootBack } from '../lib/useTabRootBack';
 import { useRenderWindow } from '../lib/renderWindow';
 import { formatLagos } from '../lib/lagosTime';
 import { useOnReconnect } from '../lib/useConnectivity';
@@ -100,6 +101,7 @@ const getCategoryFallbackImage = (category: string | null | undefined): string =
 export default function EventsScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  const { showBackArrow, goBack } = useTabRootBack();
   const { colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const [activeFilter, setActiveFilter] = useState('All Events');
@@ -460,14 +462,21 @@ export default function EventsScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => navigation.goBack()}
-            style={styles.backButtonContainer}
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.primary} />
-          </TouchableOpacity>
+          {/* Only when another screen opened this tab: from the tab bar there
+              is nothing to go back to (lib/tabBack.ts). */}
+          {showBackArrow ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={goBack}
+              style={styles.backButtonContainer}
+            >
+              <Ionicons name="arrow-back" size={24} color={colors.primary} />
+            </TouchableOpacity>
+          ) : (
+            // Same size as the arrow, so the header doesn't shift between the two.
+            <View style={{ width: 40, height: 40 }} />
+          )}
           <Text style={styles.appName}>EVENTS</Text>
           <View style={{ width: 40 }} />
         </View>
