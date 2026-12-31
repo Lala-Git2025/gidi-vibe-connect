@@ -3,7 +3,9 @@
 How posts, follows and privacy fit together in Gidi Connect. Written for anyone
 changing the Social tab, the follow graph, or any RLS policy that touches them.
 
-Last substantive change: **2026-10-03** — migration
+Last substantive change: **2026-12-31**: migration
+`20261231205841_profile_connections` (followers and following lists, §6).
+Before that, **2026-10-03**: migration
 `20261003220000_social_visibility_private_accounts_follow_requests`.
 
 ---
@@ -14,6 +16,7 @@ Last substantive change: **2026-10-03** — migration
 |---|---|---|
 | Social tab | [SocialScreen.tsx](apps/consumer-app/screens/SocialScreen.tsx) | Feed (two lanes), Communities, People |
 | Data layer | [lib/social.ts](apps/consumer-app/lib/social.ts) | Feed queries, follow graph, privacy |
+| Profiles | [ProfileSheet.tsx](apps/consumer-app/components/ProfileSheet.tsx) | Someone's profile, their followers and following; rules in [lib/connections.ts](apps/consumer-app/lib/connections.ts) |
 | Composer | [CreatePostModal.tsx](apps/consumer-app/components/CreatePostModal.tsx) | Post body, community, **audience** |
 | Vibes (stories) | [StoryCreatorContext.tsx](apps/consumer-app/contexts/StoryCreatorContext.tsx) | 24h media, **separate model — see §9** |
 | Notifications | [NotificationsBell.tsx](apps/consumer-app/components/NotificationsBell.tsx) | Follow, request, approval, likes, comments |
@@ -216,6 +219,42 @@ Mutuals earn *elevated* rights rather than gating the base feed:
 pending requests. Three call sites were doing this and now read the cached
 columns instead.
 
+### Profiles and their lists
+
+Tapping a name anywhere in Social opens
+[ProfileSheet](apps/consumer-app/components/ProfileSheet.tsx). Its Followers
+and Following counts open the lists, and Posts scrolls to the grid. On your own
+Profile tab the same counts open the same sheet at your own list.
+
+- **One Modal with its own page stack.** A profile, then its followers, then
+  someone in that list, then their following: each is a page inside the one
+  sheet. Back pops a page and closes the sheet on the last one. iOS presents
+  one Modal at a time from the root, so a second Modal opened from a list would
+  not appear. Pages under the top one stay mounted, hidden, so going back finds
+  a list where it was scrolled. **Open a profile through this sheet**; don't
+  add another profile Modal.
+- **Who may see the lists** is `can_view_connections(user)`: your own, any
+  public account's, and a private account's only once you are its accepted
+  follower. Never across a block, never signed out. `canSeeConnections()` in
+  [lib/connections.ts](apps/consumer-app/lib/connections.ts) is the same rule
+  on the client, so a locked list says why instead of looking empty; the
+  database applies it either way.
+- **`profile_connections(user, kind, before, limit)`** returns one page (50 by
+  default, at most 100), newest connection first, paged on `connected_at`.
+  Accepted follows only: a pending request is between the two accounts, and
+  the People tab already shows the requests waiting on you. Anyone blocked in
+  either direction is left out. Each row carries `viewer_status`, where the
+  caller stands with that person, so its Follow button needs no second
+  request. Signed-in callers only: `anon` gets permission denied.
+- **A follow made anywhere in the sheet shows everywhere in it.** The sheet
+  keeps one map of follow changes for the visit, and a profile's follower count
+  moves by `followerDelta()`. The screen that opened it hears about each change
+  (`onFollowChange`), so the People tab and your own counts catch up.
+- **Post counts are exact.** The old profile modal counted the 12 posts it had
+  loaded, and your own profile counted the newest 30. A private account you
+  don't follow shows a lock in place of its post count, and its grid says why
+  instead of "No posts yet".
+
 ---
 
 ## 7. Notifications
@@ -265,10 +304,14 @@ plus the communities that already exist. That is also thin today
 ## 9. Deliberately not done
 
 - **`follows` SELECT is still permissive** (`USING (true)`, minus nothing).
-  A private account's *follower list* is therefore readable even though its
-  posts are not. Restricting it would break the People tab's mutual detection,
-  and the sensitive surface is post content. Instagram likewise shows counts
-  for private accounts and hides only the lists. Worth tightening; not urgent.
+  The app's lists go through `profile_connections`, which applies the privacy
+  rule (§6), but the table still answers anyone who queries it directly, so a
+  private account's *follower list* is readable that way even though its posts
+  are not. Restricting it would break the People tab's mutual detection, and
+  the sensitive surface is post content. Instagram likewise shows counts for
+  private accounts and hides only the lists. Worth tightening; not urgent.
+  When it is tightened, reuse `can_view_connections()` rather than restating
+  the rule.
 - **Going private does not retroactively demote existing followers** to
   pending. They were accepted under the terms that applied at the time, and
   silently revoking them is a worse surprise than the setting itself.
