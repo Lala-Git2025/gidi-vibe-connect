@@ -4,7 +4,7 @@ import {
   ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Platform,
   Image, Animated, Easing, Dimensions, Share, Pressable, RefreshControl,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,7 +19,7 @@ import { useTabRootBack } from '../lib/useTabRootBack';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
-import { PostGrid } from '../components/PostGrid';
+import { ProfileSheet, type ProfileSheetStart } from '../components/ProfileSheet';
 import { EditingPost } from '../components/CreatePostModal';
 import { useCreatePostModal } from '../contexts/CreatePostModalContext';
 import { PollCard } from '../components/PollCard';
@@ -29,7 +29,8 @@ import { SocialDrawer, DrawerView } from '../components/SocialDrawer';
 import { Appear, PressScale, Pulse, RotatingText, prefersReducedMotion } from '../components/Motion';
 import { CommunityIcon } from '../components/CommunityIcon';
 import { useTabBarSpace } from '../lib/useTabBarSpace';
-import { askReportReason, reportPost, reportUser, confirmBlock } from '../lib/moderation';
+import { askReportReason, reportPost, confirmBlock } from '../lib/moderation';
+import { followLabel, followerDelta } from '../lib/connections';
 import { useRenderWindow } from '../lib/renderWindow';
 import {
   FeedLane,
@@ -116,13 +117,6 @@ interface Post {
     name: string;
   };
 }
-
-/**
- * Follow-button label. "Requested" is not "Following" — the request is with
- * the other person, and saying otherwise is the lie the old boolean told.
- */
-const followLabel = (state: FollowState): string =>
-  state === 'accepted' ? 'Following' : state === 'pending' ? 'Requested' : 'Follow';
 
 /**
  * lib/social's FeedPost carries the audience columns this screen doesn't
@@ -422,10 +416,9 @@ export default function SocialScreen() {
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [peopleSearch, setPeopleSearch] = useState('');
 
-  // User profile modal state
-  const [viewingProfile, setViewingProfile] = useState<PeopleProfile | null>(null);
-  const [viewingProfilePosts, setViewingProfilePosts] = useState<Post[]>([]);
-  const [viewingProfileLoading, setViewingProfileLoading] = useState(false);
+  // Someone's profile, with their follower and following lists
+  // (components/ProfileSheet.tsx). Null while closed.
+  const [profileSheet, setProfileSheet] = useState<ProfileSheetStart | null>(null);
 
   // Likes / Comments / Saves state
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
@@ -966,15 +959,14 @@ export default function SocialScreen() {
     );
   };
 
-  const promptReportProfile = (userId: string) => {
-    if (!currentUserId) {
-      Alert.alert('Sign In Required', 'Please sign in to report someone.');
-      return;
-    }
-    const reporterId = currentUserId;
-    askReportReason('Report Profile', reason =>
-      reportUser(reporterId, { kind: 'profile', userId }, reason),
-    );
+  // After a block, from a post, a comment or the profile sheet.
+  const forgetBlockedUser = (userId: string) => {
+    setBlockedIds(prev => new Set(prev).add(userId));
+    setFollowingIds(prev => {
+      const next = new Set(prev);
+      next.delete(userId);
+      return next;
+    });
   };
 
   const handleBlockUser = async (userId: string, name: string) => {
@@ -984,21 +976,7 @@ export default function SocialScreen() {
     }
     const blocked = await confirmBlock(currentUserId, userId, name);
     if (!blocked) return;
-    setBlockedIds(prev => new Set(prev).add(userId));
-    setFollowingIds(prev => {
-      const next = new Set(prev);
-      next.delete(userId);
-      return next;
-    });
-    setViewingProfile(null);
-  };
-
-  const handleProfileMenu = (userId: string, name: string) => {
-    Alert.alert(name, undefined, [
-      { text: 'Report Profile', onPress: () => promptReportProfile(userId) },
-      { text: `Block ${name}`, style: 'destructive', onPress: () => handleBlockUser(userId, name) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    forgetBlockedUser(userId);
   };
 
   const handlePostMenu = (post: Post) => {
@@ -1173,9 +1151,7 @@ export default function SocialScreen() {
     }
     tick();
 
-    const person =
-      people.find(p => p.user_id === targetUserId) ??
-      (viewingProfile?.user_id === targetUserId ? viewingProfile : undefined);
+    const person = people.find(p => p.user_id === targetUserId);
     const previous: FollowState = person?.follow_state
       ?? (followingIds.has(targetUserId) ? 'accepted' : 'none');
 
@@ -1206,13 +1182,6 @@ export default function SocialScreen() {
             : p
         )
       );
-      if (viewingProfile?.user_id === targetUserId) {
-        setViewingProfile(prev =>
-          prev
-            ? { ...prev, follow_state: state, followers_count: Math.max(prev.followers_count + delta, 0) }
-            : null
-        );
-      }
     };
 
     applyState(optimistic, countDelta);
@@ -1259,7 +1228,7 @@ export default function SocialScreen() {
     }
   };
 
-  // Resolve a @username string to a user_id and open their profile modal.
+  // Resolve a @username string to a user_id and open their profile.
   // Silently does nothing for handles that don't match a known profile.
   const openMention = async (handle: string) => {
     const username = handle.replace(/^@/, '');
@@ -1272,56 +1241,33 @@ export default function SocialScreen() {
     if (data?.user_id) openUserProfile(data.user_id);
   };
 
-  const openUserProfile = async (userId: string) => {
+  // A profile opens in ProfileSheet, which also holds that person's follower
+  // and following lists, and the profiles opened from them.
+  const openUserProfile = (userId: string) => {
     if (userId === currentUserId) return;
+    setProfileSheet({ userId });
+  };
 
-    setViewingProfileLoading(true);
-    setViewingProfile({
-      user_id: userId,
-      full_name: '',
-      follow_state: followingIds.has(userId) ? 'accepted' : 'none',
-      is_private: false,
-      followers_count: 0,
-      following_count: 0,
+  // A follow made in the sheet: keep the People tab and the Following lane's
+  // realtime filter in step with it.
+  const handleSheetFollowChange = (userId: string, state: FollowState) => {
+    setFollowingIds(prev => {
+      const next = new Set(prev);
+      if (state === 'accepted') next.add(userId);
+      else next.delete(userId);
+      return next;
     });
-
-    try {
-      const [{ data: profile }, states, { data: posts }] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('user_id, full_name, avatar_url, bio, is_private, follower_count, following_count')
-          .eq('user_id', userId)
-          .single(),
-        // A COUNT over follows would now include pending requests. The cached
-        // columns on profiles hold the accepted totals and are maintained by
-        // trg_update_follow_counts.
-        currentUserId
-          ? fetchFollowStates(currentUserId, [userId])
-          : Promise.resolve(new Map<string, FollowState>()),
-        supabase
-          .from('social_posts')
-          .select('id, content, media_urls, created_at, user_id, likes_count, comments_count, post_type')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(12),
-      ]);
-
-      setViewingProfile({
-        user_id: userId,
-        full_name: profile?.full_name || 'User',
-        avatar_url: profile?.avatar_url,
-        bio: profile?.bio,
-        follow_state: states.get(userId) ?? 'none',
-        is_private: Boolean(profile?.is_private),
-        followers_count: profile?.follower_count ?? 0,
-        following_count: profile?.following_count ?? 0,
-      });
-      setViewingProfilePosts((posts ?? []) as Post[]);
-    } catch (err) {
-      console.error('Error loading profile:', err);
-    } finally {
-      setViewingProfileLoading(false);
-    }
+    setPeople(prev =>
+      prev.map(p =>
+        p.user_id === userId
+          ? {
+              ...p,
+              follow_state: state,
+              followers_count: Math.max(p.followers_count + followerDelta(p.follow_state, state), 0),
+            }
+          : p
+      )
+    );
   };
 
   // ── Likes / Comments / Saves / Share ───────────────────────────────
@@ -2463,125 +2409,14 @@ export default function SocialScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* ── User Profile Modal ─────────────────────────────────────── */}
-      <Modal
-        visible={!!viewingProfile}
-        animationType="slide"
-        transparent={false}
-        onRequestClose={() => setViewingProfile(null)}
-      >
-        {/* A Modal is its own native window, so SafeAreaView inside it can't reach
-            the app's SafeAreaProvider and pads nothing: the header slid under
-            the status bar, where iOS takes the taps, and the back button by the
-            clock did nothing. Each full-screen Modal needs its own provider. */}
-        <SafeAreaProvider>
-        <SafeAreaView style={styles.container}>
-          <View style={styles.profileModalHeader}>
-            <TouchableOpacity
-              onPress={() => setViewingProfile(null)}
-              style={styles.profileModalBack}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-
-          {viewingProfileLoading || !viewingProfile?.full_name ? (
-            <View style={styles.emptyState}>
-              <ActivityIndicator size="large" color={colors.primary} />
-            </View>
-          ) : (
-            <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-              <View style={styles.profileModalInfo}>
-                <View style={styles.profileModalAvatar}>
-                  {viewingProfile.avatar_url ? (
-                    <Image source={{ uri: viewingProfile.avatar_url }} style={styles.profileModalAvatarImg} />
-                  ) : (
-                    <Text style={styles.profileModalAvatarText}>
-                      {getInitials(viewingProfile.full_name)}
-                    </Text>
-                  )}
-                </View>
-                <Text style={styles.profileModalName}>{viewingProfile.full_name}</Text>
-                {viewingProfile.bio ? (
-                  <Text style={styles.profileModalBio}>{viewingProfile.bio}</Text>
-                ) : null}
-
-                <View style={styles.profileModalStats}>
-                  <View style={styles.profileModalStat}>
-                    <Text style={styles.profileModalStatNum}>{viewingProfilePosts.length}</Text>
-                    <Text style={styles.profileModalStatLabel}>Posts</Text>
-                  </View>
-                  <View style={styles.profileModalStatDivider} />
-                  <View style={styles.profileModalStat}>
-                    <Text style={styles.profileModalStatNum}>{viewingProfile.followers_count}</Text>
-                    <Text style={styles.profileModalStatLabel}>Followers</Text>
-                  </View>
-                  <View style={styles.profileModalStatDivider} />
-                  <View style={styles.profileModalStat}>
-                    <Text style={styles.profileModalStatNum}>{viewingProfile.following_count}</Text>
-                    <Text style={styles.profileModalStatLabel}>Following</Text>
-                  </View>
-                </View>
-
-                {currentUserId && currentUserId !== viewingProfile.user_id ? (
-                  <View style={styles.profileModalActionRow}>
-                    <TouchableOpacity
-                      style={[
-                        styles.profileModalFollowBtn,
-                        viewingProfile.follow_state !== 'none' && styles.profileModalFollowingBtn,
-                      ]}
-                      onPress={() => handleFollowToggle(viewingProfile.user_id)}
-                    >
-                      <Text style={[
-                        styles.profileModalFollowBtnText,
-                        viewingProfile.follow_state !== 'none' && styles.profileModalFollowingBtnText,
-                      ]}>
-                        {followLabel(viewingProfile.follow_state)}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.profileModalBlockBtn}
-                      onPress={() =>
-                        handleProfileMenu(
-                          viewingProfile.user_id,
-                          viewingProfile.full_name?.trim() || 'this user',
-                        )
-                      }
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`More options for ${viewingProfile.full_name?.trim() || 'this user'}: report or block`}
-                    >
-                      <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-                    </TouchableOpacity>
-                  </View>
-                ) : currentUserId ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.profileModalFollowBtn,
-                      viewingProfile.follow_state !== 'none' && styles.profileModalFollowingBtn,
-                    ]}
-                    onPress={() => handleFollowToggle(viewingProfile.user_id)}
-                  >
-                    <Text style={[
-                      styles.profileModalFollowBtnText,
-                      viewingProfile.follow_state !== 'none' && styles.profileModalFollowingBtnText,
-                    ]}>
-                      {followLabel(viewingProfile.follow_state)}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-
-              <PostGrid posts={viewingProfilePosts} emptyMessage="No posts yet" />
-              <View style={{ height: 32 }} />
-            </ScrollView>
-          )}
-        </SafeAreaView>
-        </SafeAreaProvider>
-      </Modal>
+      {/* ── Profile, followers and following ───────────────────────── */}
+      <ProfileSheet
+        start={profileSheet}
+        currentUserId={currentUserId}
+        onClose={() => setProfileSheet(null)}
+        onFollowChange={handleSheetFollowChange}
+        onBlocked={forgetBlockedUser}
+      />
 
       {/* ── Comments Modal ─────────────────────────────────────────── */}
       <Modal
@@ -3577,121 +3412,6 @@ const getStyles = (colors: any, insets: any) => StyleSheet.create({
   colorSwatchSelected: {
     borderColor: colors.text,
     transform: [{ scale: 1.15 }],
-  },
-  // ── User Profile Modal ──────────────────────────────────────────────
-  profileModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  profileModalBack: {
-    paddingVertical: 4,
-    paddingRight: 16,
-  },
-  profileModalInfo: {
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 28,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  profileModalAvatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    marginBottom: 14,
-    borderWidth: 3,
-    borderColor: colors.primary,
-  },
-  profileModalAvatarImg: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-  },
-  profileModalAvatarText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  profileModalName: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  profileModalBio: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 16,
-    maxWidth: 280,
-    lineHeight: 20,
-  },
-  profileModalStats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 0,
-    marginBottom: 20,
-  },
-  profileModalStat: {
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  profileModalStatNum: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  profileModalStatLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  profileModalStatDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: colors.border,
-  },
-  profileModalActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  profileModalBlockBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileModalFollowBtn: {
-    paddingHorizontal: 40,
-    paddingVertical: 12,
-    borderRadius: 24,
-    backgroundColor: colors.primary,
-  },
-  profileModalFollowingBtn: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-  },
-  profileModalFollowBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  profileModalFollowingBtnText: {
-    color: colors.primary,
   },
   // ── Comments Modal ──────────────────────────────────────────────────
   commentsSheet: {

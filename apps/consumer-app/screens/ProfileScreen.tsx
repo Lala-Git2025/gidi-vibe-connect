@@ -14,6 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useTheme, polished } from '../contexts/ThemeContext';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { PostGrid, GridPost } from '../components/PostGrid';
+import { ProfileSheet, type ProfileSheetStart } from '../components/ProfileSheet';
 import { useCreatePostModal } from '../contexts/CreatePostModalContext';
 import { useStoryCreator } from '../contexts/StoryCreatorContext';
 import { setIsPrivate } from '../lib/social';
@@ -138,6 +139,11 @@ export default function ProfileScreen() {
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [profileTab, setProfileTab] = useState<'posts' | 'saved' | 'stats' | 'badges'>('posts');
+  // Your followers or following, opened from the counts. Null while closed.
+  const [profileSheet, setProfileSheet] = useState<ProfileSheetStart | null>(null);
+  // Tapping Posts scrolls down to the tab row above the grid.
+  const scrollRef = useRef<ScrollView>(null);
+  const tabsY = useRef(0);
   const { open: openComposer } = useCreatePostModal();
   const { open: openStoryCreator } = useStoryCreator();
 
@@ -736,6 +742,17 @@ export default function ProfileScreen() {
     }
   };
 
+  // ── The counts under the profile header ─────────────────────────────
+  const showMyPosts = () => {
+    setProfileTab('posts');
+    scrollRef.current?.scrollTo({ y: Math.max(tabsY.current - 12, 0), animated: true });
+  };
+
+  const openMyList = (list: 'followers' | 'following') => {
+    if (!user) return;
+    setProfileSheet({ userId: user.id, list, name: userName });
+  };
+
   const openAuthModal = (mode: 'signin' | 'signup' | 'forgot') => {
     setAuthMode(mode);
     setAuthModalVisible(true);
@@ -871,7 +888,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style={activeTheme === 'dark' ? 'light' : 'dark'} />
-      <ScrollView style={styles.scrollView} contentContainerStyle={{ paddingBottom: tabBarSpace }}>
+      <ScrollView ref={scrollRef} style={styles.scrollView} contentContainerStyle={{ paddingBottom: tabBarSpace }}>
         {/* Top chrome — settings button floats top-right */}
         <View style={styles.topChrome}>
           <View style={{ width: 36 }} />
@@ -986,33 +1003,60 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Follower Stats Row — gold-tinted bordered card */}
+        {/* Follower Stats Row — gold-tinted bordered card. Each count opens
+            what it counts: Posts scrolls to the grid, Followers and Following
+            open the lists (components/ProfileSheet.tsx). */}
         {!isGuest && (
           <View style={styles.statsCardWrap}>
             <View style={styles.statsCard}>
-              <View style={styles.statsCardItem}>
-                <Text style={[styles.statsCardNum, styles.statsCardNumGold]}>{userPosts.length}</Text>
+              <TouchableOpacity
+                style={styles.statsCardItem}
+                onPress={showMyPosts}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityLabel={`${userStats.posts_created} posts`}
+                accessibilityHint="Scrolls to your posts"
+              >
+                {/* The real count. The grid below holds the newest 30, so its
+                    length stopped at 30. */}
+                <Text style={[styles.statsCardNum, styles.statsCardNumGold]}>
+                  {userStats.posts_created.toLocaleString()}
+                </Text>
                 {/* Counts posts; a vibe is a story everywhere else in the app,
                     and another person's profile calls this number Posts. */}
                 <Text style={styles.statsCardLabel}>Posts</Text>
-              </View>
+              </TouchableOpacity>
               <View style={styles.statsCardDivider} />
-              <View style={styles.statsCardItem}>
+              <TouchableOpacity
+                style={styles.statsCardItem}
+                onPress={() => openMyList('followers')}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityLabel={`${followerCount} followers`}
+                accessibilityHint="Shows who follows you"
+              >
                 <Text style={styles.statsCardNum}>{followerCount.toLocaleString()}</Text>
                 <Text style={styles.statsCardLabel}>Followers</Text>
-              </View>
+              </TouchableOpacity>
               <View style={styles.statsCardDivider} />
-              <View style={styles.statsCardItem}>
+              <TouchableOpacity
+                style={styles.statsCardItem}
+                onPress={() => openMyList('following')}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityLabel={`${followingCount} following`}
+                accessibilityHint="Shows who you follow"
+              >
                 <Text style={styles.statsCardNum}>{followingCount.toLocaleString()}</Text>
                 <Text style={styles.statsCardLabel}>Following</Text>
-              </View>
+              </TouchableOpacity>
             </View>
           </View>
         )}
 
         {/* Profile Tab Switcher: Posts / Saved / Stats / Badges */}
         {!isGuest && (
-          <View style={styles.profileTabs}>
+          <View style={styles.profileTabs} onLayout={(e) => { tabsY.current = e.nativeEvent.layout.y; }}>
             {(['posts', 'saved', 'stats', 'badges'] as const).map((t) => {
               const active = profileTab === t;
               const iconName =
@@ -1631,6 +1675,16 @@ export default function ProfileScreen() {
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
+
+      {/* Your followers and following, and the profiles opened from them. A
+          follow or block made there changes your own counts. */}
+      <ProfileSheet
+        start={profileSheet}
+        currentUserId={user?.id ?? null}
+        onClose={() => setProfileSheet(null)}
+        onFollowChange={() => { if (user) fetchFollowCounts(user.id); }}
+        onBlocked={() => { if (user) fetchFollowCounts(user.id); }}
+      />
 
       {/* CreatePostModal is mounted once at App.tsx via CreatePostModalProvider.
           Open it via handleOpenComposer / useCreatePostModal().open(). */}

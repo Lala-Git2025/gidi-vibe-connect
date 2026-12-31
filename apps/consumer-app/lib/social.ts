@@ -31,6 +31,7 @@
  */
 
 import { supabase } from '../config/supabase';
+import { CONNECTIONS_PAGE, type Connection, type ConnectionKind } from './connections';
 
 export type FeedLane = 'following' | 'discover';
 
@@ -318,6 +319,134 @@ export const fetchMutuals = async (currentUserId: string): Promise<Set<string>> 
       .map((r: any) => r.following_id as string)
       .filter((id) => theyFollowMe.has(id)),
   );
+};
+
+// ── Profiles and their lists ────────────────────────────────────────────────
+
+/**
+ * One page of an account's followers or of the accounts it follows, newest
+ * first. Page backwards by passing the last row's `connected_at`.
+ *
+ * The database decides who may see the list (profile_connections, through
+ * can_view_connections): a private account's lists come back empty to anyone
+ * who isn't its accepted follower, and people blocked either way are left out.
+ */
+export const fetchConnections = async (
+  userId: string,
+  kind: ConnectionKind,
+  before?: string,
+): Promise<Connection[]> => {
+  const { data, error } = await supabase.rpc('profile_connections', {
+    p_user_id: userId,
+    p_kind: kind,
+    p_limit: CONNECTIONS_PAGE,
+    ...(before ? { p_before: before } : {}),
+  });
+  if (error) throw error;
+  return ((data ?? []) as any[]).map((r) => ({
+    user_id: r.user_id,
+    full_name: r.full_name ?? null,
+    username: r.username ?? null,
+    avatar_url: r.avatar_url ?? null,
+    is_private: Boolean(r.is_private),
+    connected_at: r.connected_at,
+    follow_state: r.viewer_status === 'accepted' || r.viewer_status === 'pending' ? r.viewer_status : 'none',
+  }));
+};
+
+/** A post as the profile grid shows it (PostGrid's GridPost). */
+export interface ProfilePost {
+  id: string;
+  content: string;
+  media_urls: string[] | null;
+  created_at: string;
+  likes_count: number;
+  comments_count: number;
+  user_id: string;
+}
+
+/** Everything the profile sheet shows about one person. */
+export interface ProfileSummary {
+  user_id: string;
+  full_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  is_private: boolean;
+  /** Cached on profiles; accepted follows only (trg_update_follow_counts). */
+  followers_count: number;
+  following_count: number;
+  /**
+   * The posts this viewer may see, counted. The grid shows at most
+   * PROFILE_GRID_LIMIT of them, so its length is not the count; showing the
+   * length is how a profile with 30 posts used to read "12 Posts".
+   */
+  visible_posts: number;
+  /** Where the viewer stands with them. */
+  follow_state: FollowState;
+  posts: ProfilePost[];
+}
+
+export const PROFILE_GRID_LIMIT = 30;
+
+/**
+ * Loads a profile for the sheet. Null when the account no longer exists.
+ * RLS narrows both the posts and their count to what this viewer may see.
+ */
+export const fetchProfileSummary = async (
+  userId: string,
+  viewerId: string | null,
+): Promise<ProfileSummary | null> => {
+  const [profileRes, states, postsRes, countRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('user_id, full_name, username, avatar_url, bio, is_private, follower_count, following_count')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    viewerId && viewerId !== userId
+      ? fetchFollowStates(viewerId, [userId])
+      : Promise.resolve(new Map<string, FollowState>()),
+    supabase
+      .from('social_posts')
+      .select('id, content, media_urls, created_at, likes_count, comments_count, user_id')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(PROFILE_GRID_LIMIT),
+    supabase
+      .from('social_posts')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId),
+  ]);
+  if (profileRes.error) throw profileRes.error;
+  if (postsRes.error) throw postsRes.error;
+  if (countRes.error) throw countRes.error;
+
+  const p: any = profileRes.data;
+  if (!p) return null;
+
+  const posts = ((postsRes.data ?? []) as any[]).map((r) => ({
+    id: r.id,
+    content: r.content ?? '',
+    media_urls: r.media_urls ?? null,
+    created_at: r.created_at,
+    likes_count: r.likes_count ?? 0,
+    comments_count: r.comments_count ?? 0,
+    user_id: r.user_id,
+  }));
+
+  return {
+    user_id: p.user_id,
+    full_name: p.full_name ?? null,
+    username: p.username ?? null,
+    avatar_url: p.avatar_url ?? null,
+    bio: p.bio ?? null,
+    is_private: Boolean(p.is_private),
+    followers_count: p.follower_count ?? 0,
+    following_count: p.following_count ?? 0,
+    visible_posts: countRes.count ?? posts.length,
+    follow_state: states.get(userId) ?? 'none',
+    posts,
+  };
 };
 
 // ── Account privacy ─────────────────────────────────────────────────────────
