@@ -189,6 +189,13 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 
 ## Recent Decisions
 
+### January 2027
+- **Typing a bio no longer shakes Edit Profile (2027-01-01)**: the Edit Profile modal in [ProfileScreen](apps/consumer-app/screens/ProfileScreen.tsx). The bio box was 100 points tall, and `numberOfLines={3}` caps Android at three visible lines. Past that, the text scrolled inside the box at every line wrap, which read as shaking. Measured on the simulator: the first line jumped 4 to 12 px at each wrap; now it stays on the same pixel row while a whole bio is typed.
+  - **A multiline box that must not jump holds its whole `maxLength` at a fixed height.** Bios are capped at 150 characters (Instagram's limit), shown by a counter, in a 144-point box (about six lines). Don't size a multiline TextInput with `numberOfLines`.
+  - **Don't wrap a form in TouchableWithoutFeedback to put the keyboard away**: it makes the whole form one element to VoiceOver (and to Maestro), so no box in it can be reached. A backdrop `Pressable` with `accessible={false}`, and a ScrollView with `keyboardDismissMode="on-drag"`, do the same job.
+  - Save is in the header, as in Create Post, where the keyboard can't cover it. The `profiles` update's error went unchecked, so a failed save still said "Profile updated".
+  - Maestro: `tapOn: "Bio"` matches the label above the box, not the box, whose accessible name is "Bio Tell us about yourself..."; tap the box by point.
+
 ### December 2026
 - **Followers, Following and Posts are tappable (2026-12-31)**: [ProfileSheet](apps/consumer-app/components/ProfileSheet.tsx), [lib/connections.ts](apps/consumer-app/lib/connections.ts), migration `20261231205841`, full shape in [SOCIAL.md](SOCIAL.md) §6. On a profile and on your own Profile tab the counts were plain numbers.
   - **Followers and Following open the lists; Posts scrolls to the grid.** Each person in a list opens their profile, whose lists open in turn, all as pages inside one Modal (iOS shows one Modal at a time from the root, so a second one would not appear). **Open a profile through ProfileSheet**; don't add another profile Modal.
