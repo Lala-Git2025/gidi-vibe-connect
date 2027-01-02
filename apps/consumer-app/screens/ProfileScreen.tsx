@@ -1,12 +1,15 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, Pressable, Switch, Linking, Image, Animated, Easing } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, Pressable, Switch, Linking, Image, Animated, Easing, Share } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Application from 'expo-application';
+import * as Device from 'expo-device';
+import * as Updates from 'expo-updates';
 import { supabase } from '../config/supabase';
+import { SUPPORT_EMAIL, supportMailto } from '../lib/support';
 import { TERMS_URL } from '../lib/terms';
 import { useTabRootBack } from '../lib/useTabRootBack';
 import { EMAIL_CONFIRMED_URL, isEmailNotConfirmed, resendConfirmation } from '../lib/confirmEmail';
@@ -416,7 +419,7 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleTogglePrivate = async (next: boolean) => {
+  const savePrivacy = async (next: boolean) => {
     if (!user) return;
     setIsPrivateState(next);
     try {
@@ -426,6 +429,23 @@ export default function ProfileScreen() {
       setIsPrivateState(!next);
       Alert.alert('Could not save', 'Your account privacy was not changed. Please try again.');
     }
+  };
+
+  // Asks first and says what changes, as Instagram does: a switch alone
+  // doesn't tell you what the other setting means. The Switch is controlled
+  // by isPrivate, so it springs back if the person cancels.
+  const handleTogglePrivate = (next: boolean) => {
+    if (!user) return;
+    Alert.alert(
+      next ? 'Switch to a private account?' : 'Switch to a public account?',
+      next
+        ? 'Only followers you approve will see your posts, vibes, followers and following. People who already follow you will still see them.'
+        : 'Anyone on Gidi Connect will see your posts, vibes, followers and following, and can follow you without asking.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: next ? 'Switch to private' : 'Switch to public', onPress: () => savePrivacy(next) },
+      ],
+    );
   };
 
   const fetchAvatar = async (userId: string) => {
@@ -871,8 +891,30 @@ export default function ProfileScreen() {
     );
   };
 
-  const handleContactSupport = () => {
-    Linking.openURL('mailto:support@gidiconnect.com?subject=Support Request');
+  // The old handler didn't wait for openURL, so on a phone with no email app
+  // set up the tap did nothing at all. Now a failure shows the address.
+  const handleContactSupport = async () => {
+    const url = supportMailto({
+      appVersion: Application.nativeApplicationVersion,
+      updateId: Updates.updateId,
+      platform: Platform.OS,
+      osVersion: Platform.Version,
+      device: Device.modelName,
+      accountId: user?.id ?? null,
+    });
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      console.log('Could not open an email app:', error);
+      Alert.alert(
+        'No email app found',
+        `Write to us at ${SUPPORT_EMAIL} from any email app, and we'll get back to you.`,
+        [
+          { text: 'Share address', onPress: () => { Share.share({ message: SUPPORT_EMAIL }).catch(() => {}); } },
+          { text: 'OK', style: 'cancel' },
+        ],
+      );
+    }
   };
 
   const handlePrivacyPolicy = () => {
@@ -1466,24 +1508,39 @@ export default function ProfileScreen() {
                     <Text style={styles.settingsItemArrow}>›</Text>
                   </TouchableOpacity>
 
-                  <View style={styles.settingsItem}>
-                    <Ionicons name="lock-closed-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
-                    <View style={{ flex: 1 }}>
+                  <View style={[styles.settingsItem, styles.settingsItemStack]}>
+                    <View style={styles.settingsItemRow}>
+                      <Ionicons name="lock-closed-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
                       <Text style={styles.settingsItemText}>Private Account</Text>
-                      {/* States what it does, in both directions — the whole
-                          point of the setting is that it is unambiguous. */}
-                      <Text style={styles.settingsItemHint}>
-                        {isPrivate
-                          ? 'Only approved followers can see your posts. New follows need your approval.'
-                          : 'Anyone on Gidi Connect can see your posts.'}
+                      <Switch
+                        value={isPrivate}
+                        onValueChange={handleTogglePrivate}
+                        accessibilityLabel="Private account"
+                        trackColor={{ false: colors.border, true: colors.primary }}
+                        thumbColor={isPrivate ? colors.text : colors.textSecondary}
+                      />
+                    </View>
+                    {/* Both settings are explained whichever is on, as
+                        Instagram does: testers couldn't tell what the other
+                        one meant. Keep this in step with can_view_post,
+                        can_view_connections and the follows policy. */}
+                    <View style={styles.privacyExplainer}>
+                      <Text style={styles.privacyExplainerText}>
+                        <Text style={styles.privacyExplainerLead}>Public: </Text>
+                        anyone on Gidi Connect can see your posts, vibes, followers and following, and can follow you without asking. People browsing without an account can see your posts too.
+                      </Text>
+                      <Text style={styles.privacyExplainerText}>
+                        <Text style={styles.privacyExplainerLead}>Private: </Text>
+                        only followers you approve can see your posts, vibes, followers and following. People who already follow you stay.
+                      </Text>
+                      <Text style={styles.privacyExplainerText}>
+                        <Text style={styles.privacyExplainerLead}>Always visible: </Text>
+                        your name, username, photo, bio and follower counts, and comments you leave on other people’s public posts.
+                      </Text>
+                      <Text style={styles.privacyExplainerText}>
+                        Either way, you can still choose Everyone, Followers or Friends for each post.
                       </Text>
                     </View>
-                    <Switch
-                      value={isPrivate}
-                      onValueChange={handleTogglePrivate}
-                      trackColor={{ false: colors.border, true: colors.primary }}
-                      thumbColor={isPrivate ? colors.text : colors.textSecondary}
-                    />
                   </View>
 
                   {/* The June 2026 redesign dropped the Sign Out button from
@@ -1558,9 +1615,18 @@ export default function ProfileScreen() {
               <View style={styles.settingsSection}>
                 <Text style={styles.settingsSectionTitle}>Support</Text>
 
-                <TouchableOpacity style={styles.settingsItem} onPress={handleContactSupport}>
+                <TouchableOpacity
+                  style={styles.settingsItem}
+                  onPress={handleContactSupport}
+                  accessibilityRole="button"
+                  accessibilityLabel="Contact Support"
+                  accessibilityHint={`Opens your email app to write to ${SUPPORT_EMAIL}`}
+                >
                   <Ionicons name="mail-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
-                  <Text style={styles.settingsItemText}>Contact Support</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingsItemText}>Contact Support</Text>
+                    <Text style={styles.settingsItemHint}>{SUPPORT_EMAIL}</Text>
+                  </View>
                   <Text style={styles.settingsItemArrow}>›</Text>
                 </TouchableOpacity>
 
@@ -2422,6 +2488,30 @@ const getStyles = (colors: any) => StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     marginBottom: 8,
+  },
+  // A card with its switch on top and the explanation under it.
+  settingsItemStack: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  settingsItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  privacyExplainer: {
+    marginTop: 10,
+    // Lines the text up under the title: the 18-pt icon plus its margin.
+    paddingLeft: 30,
+    gap: 6,
+  },
+  privacyExplainerText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textSecondary,
+  },
+  privacyExplainerLead: {
+    fontWeight: '600',
+    color: colors.text,
   },
   settingsItemIcon: {
     fontSize: 20,
