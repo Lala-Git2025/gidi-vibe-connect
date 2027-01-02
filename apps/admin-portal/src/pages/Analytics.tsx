@@ -1,7 +1,7 @@
 import {
   Users, Building2, Calendar, TrendingUp, Star, MapPin,
   CheckCircle, MessageSquare, Loader2, Activity,
-  UserPlus, Navigation, Ticket
+  UserPlus, Navigation, Ticket, UserMinus
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import {
@@ -18,6 +18,7 @@ import {
   useTierBreakdown,
   useTopEvents,
   useRecentActivity,
+  useLeavingSummary,
 } from '../hooks/useAnalytics';
 
 // ── Colors ───────────────────────────────────────────────
@@ -44,6 +45,18 @@ const ACTIVITY_COLORS = {
   checkin: 'text-blue-500',
   rsvp: 'text-purple-500',
   review: 'text-amber-500',
+};
+
+// The app's delete page offers these (consumer app lib/accountPause.ts); the
+// keys are fixed by profiles_leaving_reason_check.
+const LEAVING_REASON_LABELS: Record<string, string> = {
+  break: 'Needs a break',
+  not_useful: "Not useful to them",
+  few_people: 'Not enough people they know',
+  privacy: 'Privacy concerns',
+  not_working: "Something isn't working",
+  other: 'Something else',
+  none: 'No reason given',
 };
 
 // ── Stat Card ────────────────────────────────────────────
@@ -102,6 +115,7 @@ export default function Analytics() {
   const { data: tierData, loading: tierLoading } = useTierBreakdown();
   const { data: topEvents, loading: eventsLoading } = useTopEvents();
   const { data: recentActivity, loading: activityLoading } = useRecentActivity();
+  const { data: leaving, error: leavingError, loading: leavingLoading } = useLeavingSummary(30);
 
   return (
     <div className="space-y-6">
@@ -403,6 +417,53 @@ export default function Analytics() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Paused and deleted accounts ─────────────────── */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <UserMinus className="h-5 w-5" />
+            Paused and deleted accounts
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {leavingLoading ? <SectionLoader /> : leavingError ? (
+            <p className="text-center py-8 text-red-600">Couldn't load: {leavingError}</p>
+          ) : leaving && (
+            <div className="grid gap-6 md:grid-cols-3">
+              <div>
+                <p className="text-sm text-muted-foreground">Paused now</p>
+                <p className="text-3xl font-bold">{leaving.paused}</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Hidden from everyone until they sign back in and reactivate. Filter Users by Paused to see who.
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Deleted in the last 30 days</p>
+                <p className="text-3xl font-bold">{leaving.deleted}</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Deleted accounts aren't kept, so there's nobody to contact: only the date and the reason they picked are saved.
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground mb-2">Why they left</p>
+                {leaving.reasons.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No deletions in this period</p>
+                ) : (
+                  <div className="space-y-1">
+                    {leaving.reasons.map((r) => (
+                      <div key={r.reason} className="flex items-center justify-between text-sm">
+                        <span>{LEAVING_REASON_LABELS[r.reason] ?? r.reason}</span>
+                        <span className="font-medium">{r.accounts}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

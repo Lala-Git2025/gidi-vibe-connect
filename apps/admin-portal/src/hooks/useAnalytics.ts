@@ -61,6 +61,43 @@ export interface RecentActivity {
   time: string;
 }
 
+export interface LeavingSummary {
+  /** Accounts paused right now. */
+  paused: number;
+  /** Accounts deleted in the window. */
+  deleted: number;
+  /** Reasons picked when deleting; 'none' when they skipped the question. */
+  reasons: { reason: string; accounts: number }[];
+}
+
+// ── Paused and deleted accounts ─────────────────────────
+// Deleted accounts aren't kept (Apple, Google Play and the NDPA require
+// erasing them), so this is all there is: how many, and the reason picked,
+// with nothing that says who. admin_leaving_summary raises for non-admins.
+
+export function useLeavingSummary(days = 30) {
+  const [data, setData] = useState<LeavingSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data: summary, error: rpcError } = await supabase
+        .rpc('admin_leaving_summary', { p_days: days });
+      if (cancelled) return;
+      if (rpcError) setError(rpcError.message);
+      else setData(summary as LeavingSummary);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [days]);
+
+  return { data, error, loading };
+}
+
 // ── Overview stats ──────────────────────────────────────
 
 export function useOverviewStats() {

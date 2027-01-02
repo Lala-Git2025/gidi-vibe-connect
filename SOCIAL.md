@@ -97,8 +97,9 @@ One definition, used by every policy, so the rule cannot drift per table:
 
 ```sql
 can_view_post(author, visibility) :=
-  guest (auth.uid() IS NULL) → visibility = 'public' AND author is not private
+  guest (auth.uid() IS NULL) → visibility = 'public' AND author is not private AND not paused
   author = auth.uid()        → true
+  author's account paused    → false
   blocked either direction   → false
   visibility = 'mutuals'     → is_mutual(author, viewer)
   visibility = 'followers'   → follows_accepted(author, viewer)
@@ -113,10 +114,39 @@ account has no public posts — only posts its accepted followers can see.
 | Table | SELECT | Writes |
 |---|---|---|
 | `social_posts` | `is_admin()` OR (not hidden *or* own) AND `can_view_post` | own only |
-| `comments` | visible post AND not blocked either way | own, **and only on a visible post** |
+| `comments` | visible post AND not blocked either way, AND (restrictive) the commenter isn't paused | own, **and only on a visible post** |
 | `post_likes` | visible post | own, **and only on a visible post** |
 
 Writes follow reads: you cannot comment on or like a post you cannot see.
+
+### Paused accounts
+
+Pausing (Settings → Pause Account, migration
+`account_pause_and_leaving_reasons`, 2027-01-02) hides an account from everyone
+but its owner and admins, and deletes nothing. `profiles.paused_at` is set by
+`pause_account()` and cleared by `resume_account()`.
+
+- **Posts and vibes**: `can_view_post` returns false for a paused author, so
+  the `social_posts` and `stories` policies, and the storage policies behind
+  them, hide them, and nobody can like or comment on them.
+- **Comments**: a restrictive policy on `comments`, because a comment on
+  someone else's public post isn't covered by the author check.
+- **The profile**: a restrictive policy on `profiles`, which narrows all four
+  permissive SELECT policies at once. Search, People, @mentions and the
+  profile sheet ("This account isn't available") all read through it, and
+  every screen that looks up an author's name gets no row and shows its
+  fallback.
+- **Lists**: `can_view_connections` is false for a paused account, and
+  `profile_connections`, which reads profiles as its owner, skips paused people
+  in everyone else's lists. Pending requests from a paused account wait.
+- **Not changed**: follower and following counts, and like and comment totals
+  (cached columns), so a count can be one higher than its list while someone is
+  paused.
+
+The app signs the account out on every device (`signOutEverywhere`), and
+`AccountPausedGate` shows "Your account is paused" with Reactivate whenever a
+paused account is signed in. Apple and Google both say deactivating is not
+deleting, so Pause sits beside Delete Account, never instead of it.
 
 Helpers are `STABLE SECURITY DEFINER` with a pinned `search_path`, matching
 `auth_role()` / `is_admin()`. `SECURITY DEFINER` matters for more than

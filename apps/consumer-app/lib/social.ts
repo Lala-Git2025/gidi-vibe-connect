@@ -259,14 +259,17 @@ export const fetchFollowRequests = async (currentUserId: string): Promise<Follow
   if (error) throw error;
   if (!data || data.length === 0) return [];
 
-  const { data: profiles } = await supabase
+  const { data: profiles, error: profilesError } = await supabase
     .from('profiles')
     .select('user_id, full_name, username, avatar_url')
     .in('user_id', data.map((r: any) => r.follower_id));
+  if (profilesError) throw profilesError;
 
   const byId = new Map((profiles ?? []).map((p: any) => [p.user_id, p]));
 
-  return data.map((r: any) => {
+  // A paused account's profile is hidden, so its request would read
+  // "Someone". It waits until they come back.
+  return data.filter((r: any) => byId.has(r.follower_id)).map((r: any) => {
     const p = byId.get(r.follower_id);
     return {
       follow_id: r.id,

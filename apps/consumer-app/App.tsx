@@ -23,6 +23,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlassTabBar } from './components/GlassTabBar';
 import { UpdateRequired } from './components/UpdateRequired';
 import { OfflineBanner } from './components/OfflineBanner';
+import { AccountPausedGate } from './components/AccountPausedGate';
 import { checkForRequiredUpdate, type UpdateCheck } from './lib/appVersion';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { CreatePostModalProvider } from './contexts/CreatePostModalContext';
@@ -207,12 +208,15 @@ export default function App() {
       <SafeAreaProvider>
         <ThemeProvider>
           <UpdateGate>
-            <CreatePostModalProvider>
-              <StoryCreatorProvider>
-                <AppNavigator />
-                <OfflineBanner />
-              </StoryCreatorProvider>
-            </CreatePostModalProvider>
+            {/* A paused account sees Reactivate instead of the app. */}
+            <AccountPausedGate>
+              <CreatePostModalProvider>
+                <StoryCreatorProvider>
+                  <AppNavigator />
+                  <OfflineBanner />
+                </StoryCreatorProvider>
+              </CreatePostModalProvider>
+            </AccountPausedGate>
           </UpdateGate>
         </ThemeProvider>
       </SafeAreaProvider>

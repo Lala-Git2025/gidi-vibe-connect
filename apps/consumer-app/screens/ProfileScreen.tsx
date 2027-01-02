@@ -10,6 +10,8 @@ import * as Device from 'expo-device';
 import * as Updates from 'expo-updates';
 import { supabase } from '../config/supabase';
 import { SUPPORT_EMAIL, supportMailto } from '../lib/support';
+import { PAUSE_EXPLAINER, announceAccountPaused, signOutEverywhere, type LeavingReason } from '../lib/accountPause';
+import { DeleteAccountPage } from '../components/DeleteAccountPage';
 import { TERMS_URL } from '../lib/terms';
 import { useTabRootBack } from '../lib/useTabRootBack';
 import { EMAIL_CONFIRMED_URL, isEmailNotConfirmed, resendConfirmation } from '../lib/confirmEmail';
@@ -94,6 +96,10 @@ export default function ProfileScreen() {
 
   // Settings state
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
+  // Delete Account is a page inside the Settings sheet, not a second Modal:
+  // iOS shows one Modal at a time from the root.
+  const [settingsPage, setSettingsPage] = useState<'main' | 'delete'>('main');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [isPrivate, setIsPrivateState] = useState(false);
 
   // Keyboard state for auth modal
@@ -786,7 +792,13 @@ export default function ProfileScreen() {
 
   // Settings handlers
   const openSettings = () => {
+    setSettingsPage('main');
     setSettingsModalVisible(true);
+  };
+
+  const closeSettings = () => {
+    setSettingsModalVisible(false);
+    setSettingsPage('main');
   };
 
   const handleEditProfile = () => {
@@ -835,22 +847,70 @@ export default function ProfileScreen() {
     }
   };
 
+  // Testers asked for a break that isn't deleting. The database hides a
+  // paused account from everyone else (migration
+  // account_pause_and_leaving_reasons); signing in again shows
+  // AccountPausedGate, which offers Reactivate.
+  const handlePauseAccount = () => {
+    if (isGuest) return;
+    Alert.alert(
+      'Pause your account?',
+      `${PAUSE_EXPLAINER}\n\nYou'll be signed out on all your devices. To come back, sign in again and tap Reactivate.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Pause account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const { error } = await supabase.rpc('pause_account');
+              if (error) throw error;
+              const signedOut = await signOutEverywhere(supabase.auth);
+              closeSettings();
+              if (signedOut === 'failed') {
+                // Paused, but this phone is still signed in: the paused
+                // screen takes over, and its Sign out can try again.
+                announceAccountPaused();
+                return;
+              }
+              Alert.alert('Account paused', 'Sign in whenever you want to come back.');
+            } catch (error: any) {
+              console.log('pause_account failed:', error?.message ?? error);
+              Alert.alert("Couldn't pause your account", 'Check your connection and try again.');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // Opens the delete page, which offers pausing first.
   const handleDeleteAccount = () => {
     if (isGuest) {
       Alert.alert('No Account', 'You are not signed in.');
       return;
     }
+    setSettingsPage('delete');
+  };
 
+  const confirmDeleteAccount = (reason: LeavingReason | null) => {
     Alert.alert(
-      'Delete Account',
-      'This permanently deletes your account, posts, comments, stories, follows, and uploaded media. This cannot be undone. Continue?',
+      'Delete your account for good?',
+      'Your profile, posts, vibes, comments, follows and photos will be deleted. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
+            setDeletingAccount(true);
             try {
+              // The reason is copied, without the account, into
+              // account_deletions when the profile row goes. Null clears one
+              // left by an earlier attempt. It must never block the deletion.
+              const { error: reasonError } = await supabase.rpc('set_leaving_reason', { p_reason: reason });
+              if (reasonError) console.log('leaving reason not saved:', reasonError.message);
+
               // Calls the delete-account edge function which:
               //   1. Verifies the caller's JWT
               //   2. Removes their files from avatars/social-media/stories buckets
@@ -876,7 +936,7 @@ export default function ProfileScreen() {
               // The auth session is now invalid server-side; force a local sign-out
               // so the app clears state and routes back to the sign-in screen.
               await supabase.auth.signOut();
-              setSettingsModalVisible(false);
+              closeSettings();
               Alert.alert(
                 'Account Deleted',
                 'Your account and data have been permanently deleted.',
@@ -884,6 +944,8 @@ export default function ProfileScreen() {
             } catch (error: any) {
               console.error('delete-account exception:', error);
               Alert.alert('Error', error?.message || 'Failed to delete account');
+            } finally {
+              setDeletingAccount(false);
             }
           }
         }
@@ -1479,17 +1541,35 @@ export default function ProfileScreen() {
         visible={settingsModalVisible}
         animationType="slide"
         transparent={true}
-        onRequestClose={() => setSettingsModalVisible(false)}
+        // Android's back button steps back from the delete page first.
+        onRequestClose={() => (settingsPage === 'delete' ? setSettingsPage('main') : closeSettings())}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.settingsModalContent}>
             {/* Settings Header */}
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Settings</Text>
+              {settingsPage === 'delete' ? (
+                <View style={styles.settingsHeaderLeft}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to settings"
+                    onPress={() => setSettingsPage('main')}
+                    disabled={deletingAccount}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    style={styles.settingsBackButton}
+                  >
+                    <Ionicons name="chevron-back" size={22} color={colors.text} />
+                  </TouchableOpacity>
+                  <Text style={styles.modalTitle}>Delete Account</Text>
+                </View>
+              ) : (
+                <Text style={styles.modalTitle}>Settings</Text>
+              )}
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Close settings"
-                onPress={() => setSettingsModalVisible(false)}
+                onPress={closeSettings}
+                disabled={deletingAccount}
                 style={styles.closeButton}
               >
                 <Ionicons name="close" size={20} color={colors.text} />
@@ -1497,6 +1577,14 @@ export default function ProfileScreen() {
             </View>
 
             <ScrollView style={styles.settingsList}>
+              {settingsPage === 'delete' && !isGuest ? (
+                <DeleteAccountPage
+                  onPause={handlePauseAccount}
+                  onDelete={confirmDeleteAccount}
+                  deleting={deletingAccount}
+                />
+              ) : (
+              <>
               {/* Account Section */}
               {!isGuest && (
                 <View style={styles.settingsSection}>
@@ -1552,7 +1640,27 @@ export default function ProfileScreen() {
                     <Text style={styles.settingsItemArrow}>›</Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity style={styles.settingsItem} onPress={handleDeleteAccount}>
+                  <TouchableOpacity
+                    style={styles.settingsItem}
+                    onPress={handlePauseAccount}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pause Account"
+                    accessibilityHint="Hides your profile, posts and vibes until you sign back in. Nothing is deleted."
+                  >
+                    <Ionicons name="pause-circle-outline" size={18} color={colors.text} style={styles.settingsItemIcon} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.settingsItemText}>Pause Account</Text>
+                      <Text style={styles.settingsItemHint}>Take a break. Nothing is deleted.</Text>
+                    </View>
+                    <Text style={styles.settingsItemArrow}>›</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.settingsItem}
+                    onPress={handleDeleteAccount}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete Account"
+                  >
                     <Ionicons name="trash-outline" size={18} color={colors.error} style={styles.settingsItemIcon} />
                     <Text style={[styles.settingsItemText, { color: colors.error }]}>Delete Account</Text>
                     <Text style={styles.settingsItemArrow}>›</Text>
@@ -1668,6 +1776,8 @@ export default function ProfileScreen() {
                     <Text style={styles.guestPromptButtonText}>Sign In</Text>
                   </TouchableOpacity>
                 </View>
+              )}
+              </>
               )}
             </ScrollView>
           </View>
@@ -2469,6 +2579,14 @@ const getStyles = (colors: any) => StyleSheet.create({
   },
   settingsList: {
     marginTop: 16,
+  },
+  settingsHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  settingsBackButton: {
+    marginLeft: -6,
   },
   settingsSection: {
     marginBottom: 24,

@@ -21,6 +21,8 @@ interface UserRow {
   username: string | null;
   role: UserRole;
   created_at: string;
+  /** Set while the account is paused: hidden from everyone but its owner and admins. */
+  paused_at: string | null;
 }
 
 const ROLE_OPTIONS: UserRole[] = ['Consumer', 'Business Owner', 'Content Creator', 'Admin'];
@@ -41,6 +43,8 @@ const ROLE_FILTERS: Array<{ label: string; value: string }> = [
   { label: 'Business Owner',  value: 'Business Owner' },
   { label: 'Admin',           value: 'Admin' },
   { label: 'Super Admin',     value: 'Super Admin' },
+  // Not a role: accounts their owners have paused from the app's Settings.
+  { label: 'Paused',          value: 'paused' },
 ];
 
 export default function UserManager() {
@@ -56,21 +60,25 @@ export default function UserManager() {
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [filterCounts, setFilterCounts] = useState<Record<string, number>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     let query = supabase
       .from('profiles')
-      .select('id, user_id, full_name, username, role, created_at', { count: 'exact' });
-    if (roleFilter !== 'all') query = query.eq('role', roleFilter);
+      .select('id, user_id, full_name, username, role, created_at, paused_at', { count: 'exact' });
+    if (roleFilter === 'paused') query = query.not('paused_at', 'is', null);
+    else if (roleFilter !== 'all') query = query.eq('role', roleFilter);
     if (search) {
       query = query.or(`full_name.ilike.%${search}%,username.ilike.%${search}%`);
     }
-    const { data, count } = await query
+    const { data, count, error } = await query
       .order('created_at', { ascending: false })
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-    setUsers((data as UserRow[]) ?? []);
-    setTotalCount(count ?? 0);
+    // A failed load is not an empty list (audit BIZ-09).
+    setLoadError(error ? error.message : null);
+    setUsers(error ? [] : ((data as UserRow[]) ?? []));
+    setTotalCount(error ? 0 : count ?? 0);
     setLoading(false);
   }, [page, search, roleFilter]);
 
@@ -88,6 +96,11 @@ export default function UserManager() {
         counts[r] = count ?? 0;
       }),
     );
+    const { count: paused } = await supabase
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .not('paused_at', 'is', null);
+    counts.paused = paused ?? 0;
     setFilterCounts(counts);
   }, []);
 
@@ -254,6 +267,15 @@ export default function UserManager() {
           {roleError}
         </div>
       )}
+      {loadError && (
+        <div
+          className="ap-card"
+          role="alert"
+          style={{ padding: '10px 14px', marginBottom: 12, color: '#B91C1C', fontSize: 13 }}
+        >
+          Couldn't load users: {loadError}
+        </div>
+      )}
 
       <div className="ap-card" style={{ overflow: 'hidden' }}>
         {loading ? (
@@ -329,6 +351,15 @@ export default function UserManager() {
                             )}
                             {isCurrent && (
                               <span style={{ fontSize: 10, color: '#6B7280' }}>(you)</span>
+                            )}
+                            {u.paused_at && (
+                              <span
+                                className="ap-pill"
+                                style={{ background: '#F3F4F6', color: '#52525B' }}
+                                title={`Paused by its owner on ${new Date(u.paused_at).toLocaleDateString()}. Hidden from everyone but admins until they reactivate.`}
+                              >
+                                Paused
+                              </span>
                             )}
                           </div>
                           <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 1 }}>

@@ -95,6 +95,7 @@ gidi-vibe-connect/
 - **venue_check_ins** - `user_id, venue_id, checked_in_at`
 - **event_rsvps** - `user_id, event_id, status, rsvp_at` (one row per user and event). **Withdrawing an RSVP sets `status = 'not_going'`; the row stays**, and saying yes again upserts it back to `'going'`. That keeps the owner's "New RSVP" notice (an INSERT trigger) from firing every time someone changes their mind. So **anything that counts or lists RSVPs must filter `status = 'going'`**. There is no DELETE policy on purpose.
 - **venue_reviews** - `user_id, venue_id, rating, comment`
+- **account_deletions** - `deleted_on, reason`: one row per deleted account, written by a trigger on the profile's delete, with nothing that identifies the person. Admins read it.
 - **business_profiles** - `user_id, business_name, business_email, business_phone, business_address, website_url, instagram_handle, is_verified`
 - **admin_profiles** - `user_id, department, permissions[], assigned_areas[], can_manage_users/venues/promotions/content`
 - **business_subscriptions** - `user_id, tier, max_venues, max_events_per_month, etc.`
@@ -178,7 +179,7 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 ### Profile Data
 - Always fetch from `profiles` table; fallback to auth metadata, then email prefix
 - Sync auth metadata to profiles on first load if empty
-- **`profiles` has column-level SELECT grants** (migration `20261202031413`): `anon` and `authenticated` can read every column except `phone` and `location`. So `select('*')` on profiles fails, and **a new column is invisible to the apps until granted**: `GRANT SELECT (<column>) ON public.profiles TO anon, authenticated;`. A business owner's phone lives on `business_profiles.business_phone` (owner and admins only).
+- **`profiles` has column-level SELECT grants** (migration `20261202031413`): `anon` and `authenticated` can read every column except `phone` and `location`. So `select('*')` on profiles fails, and **a new column is invisible to the apps until granted**: `GRANT SELECT (<column>) ON public.profiles TO anon, authenticated;`. `paused_at` is granted to `authenticated` only, and `leaving_reason` to nobody. A business owner's phone lives on `business_profiles.business_phone` (owner and admins only).
 
 ### Admin Access
 - Admin portal (`AdminLayout`) only allows `Admin` or `Super Admin` roles
@@ -190,6 +191,10 @@ Always use `colors.xxx` from theme context, never hardcode colors.
 ## Recent Decisions
 
 ### January 2027
+- **Pause Account, and why admins can't see deleted users (2027-01-02, tester feedback)**: migration `account_pause_and_leaving_reasons`, [lib/accountPause.ts](apps/consumer-app/lib/accountPause.ts), [AccountPausedGate](apps/consumer-app/components/AccountPausedGate.tsx), [DeleteAccountPage](apps/consumer-app/components/DeleteAccountPage.tsx), [SOCIAL.md](SOCIAL.md) §4 "Paused accounts".
+  - **Pausing hides an account from everyone but its owner and admins, and deletes nothing.** `can_view_post` hides its posts and vibes; restrictive policies on `profiles` and `comments` hide the profile and its comments; `profile_connections` leaves it out of other people's lists. Cached counts don't change. The app signs it out on every device, and when it signs in again AccountPausedGate offers Reactivate. **Pause sits beside Delete Account, never instead of it**: Apple (5.1.1(v)) and Google Play both say deactivating is not deleting. Delete Account now opens a page that offers Pause first.
+  - **Deleted users can't be kept for outreach**: the store rules and the NDPA's right to erasure require deleting the account and its data. Admins get who is paused (Users → Paused) and how many accounts were deleted in the last 30 days and why (Analytics, `admin_leaving_summary`). A deletion leaves one `account_deletions` row, written by a trigger when the profile row goes: the Lagos date and the reason picked, and nothing that identifies the person. The reason is set just before deleting (`set_leaving_reason`), never blocks the deletion, and no client can read it back.
+  - `get_safe_public_profile()` (no callers) returned anyone's profile, location included, to anon, around the column grants; EXECUTE is revoked.
 - **Contact Support works without an email app; Private Account explains both settings (2027-01-01, tester feedback)**: Settings in [ProfileScreen](apps/consumer-app/screens/ProfileScreen.tsx), [lib/support.ts](apps/consumer-app/lib/support.ts).
   - **Contact Support did nothing on a phone with no email app set up.** The handler passed a `mailto:` link to `Linking.openURL` without awaiting it, so the rejection went nowhere. It now waits, and if no app opens it shows the address with a Share button (the share sheet can copy it). The row shows the address too. Mail delivery was never the problem: Cloudflare's mail server accepts support@ and business@ and rejects made-up addresses (checked over SMTP up to RCPT, nothing sent). The email comes prefilled with the app version, the over-the-air update, the phone and the account ID.
   - **Private Account explains both settings whichever is on**, as Instagram does, and asks before switching; testers couldn't tell what the other setting meant. The text states the live rules: posts and vibes (the stories policy has called `can_view_post` since 2026-12-02), followers and following (`profile_connections`), and what stays visible to everyone (profile name, username, photo, bio and counts; comments on public posts). **Change the text with the rules.**
