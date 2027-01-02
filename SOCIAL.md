@@ -315,10 +315,14 @@ plus the communities that already exist. That is also thin today
 - **Going private does not retroactively demote existing followers** to
   pending. They were accepted under the terms that applied at the time, and
   silently revoking them is a worse surprise than the setting itself.
-- **Vibes / stories have no audience model.** The `stories` bucket is public
-  and `stories` rows are readable by any authenticated user whose
-  `expires_at > NOW()`. Account privacy does **not** currently gate them. If
-  private accounts matter, this is the next hole to close.
+- **Vibes / stories have no per-vibe audience.** They do follow the
+  account's privacy: since migration `20261202015531` the `stories` SELECT
+  policy is `can_view_post(user_id, 'public')`, so a private account's vibes
+  reach its accepted followers only (and blocks hide them both ways), and the
+  bucket is private (`20261203044007`). Guests see no vibes at all (the
+  policy is `authenticated` only). What's missing is choosing Followers or
+  Friends for a single vibe, as posts can. The Private Account explanation in
+  Settings (2027-01-01) states these rules, so change it with them.
 - **Community posts are not gated by membership.** `community_id` does not
   participate in `can_view_post`; a non-member can read a community's posts.
   Pre-existing, and left unchanged rather than altered silently.
