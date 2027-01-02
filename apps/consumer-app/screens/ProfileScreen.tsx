@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, TouchableWithoutFeedback, Switch, Linking, Image, Animated, Easing } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, Pressable, Switch, Linking, Image, Animated, Easing } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Orbitron_700Bold, Orbitron_900Black } from '@expo-google-fonts/orbitron';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -56,6 +56,10 @@ const PROFILE_TAB_LABELS = {
   badges: 'Badges',
 } as const;
 
+// Bios are capped at Instagram's 150 characters: a line or two about yourself,
+// and the edit box is sized to show all of it without scrolling.
+const BIO_MAX = 150;
+
 export default function ProfileScreen() {
   // Android's back button: Home after a tab-bar tap, else back to the opener.
   useTabRootBack();
@@ -68,6 +72,7 @@ export default function ProfileScreen() {
   // Get theme context
   const { themeMode, setThemeMode, colors, activeTheme } = useTheme();
   const tabBarSpace = useTabBarSpace();
+  const insets = useSafeAreaInsets();
 
   // Auth state
   const [isGuest, setIsGuest] = useState(true);
@@ -107,6 +112,7 @@ export default function ProfileScreen() {
   const [editProfileModalVisible, setEditProfileModalVisible] = useState(false);
   const [editName, setEditName] = useState('');
   const [editBio, setEditBio] = useState('');
+  const bioInputRef = useRef<TextInput>(null);
 
   // Avatar + profile data state
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -788,14 +794,18 @@ export default function ProfileScreen() {
 
       if (error) throw error;
 
-      // Update profile in profiles table
-      await supabase
+      // Update profile in profiles table. Its error used to go unchecked, so a
+      // bio that failed to save still reported "Profile updated".
+      const bio = editBio.trim().slice(0, BIO_MAX);
+      const { error: profileError } = await supabase
         .from('profiles')
-        .update({ full_name: editName.trim(), bio: editBio.trim() })
+        .update({ full_name: editName.trim(), bio })
         .eq('user_id', user.id);
 
+      if (profileError) throw profileError;
+
       setProfileName(editName.trim());
-      setProfileBio(editBio.trim());
+      setProfileBio(bio);
       Alert.alert('Success', 'Profile updated successfully');
       setEditProfileModalVisible(false);
     } catch (error: any) {
@@ -1598,82 +1608,104 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* Edit Profile Modal */}
+      {/* Edit Profile Modal. The bio box holds a whole bio (BIO_MAX characters)
+          at a fixed height, so typing never makes it scroll inside itself or
+          resize the sheet. It used to be 100 points tall with
+          numberOfLines={3} (which caps Android at three lines), and past that
+          every new line jumped the text, which read as the sheet shaking.
+          Save is in the header, as in Create Post, where the keyboard can't
+          cover it. */}
       <Modal
         visible={editProfileModalVisible}
         animationType="slide"
         transparent={true}
         onRequestClose={() => setEditProfileModalVisible(false)}
       >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.modalOverlay}
-          >
-            <View style={styles.modalContent}>
-              {/* Edit Profile Header */}
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Edit Profile</Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                  onPress={() => setEditProfileModalVisible(false)}
-                  style={styles.closeButton}
-                >
-                  <Ionicons name="close" size={20} color={colors.text} />
-                </TouchableOpacity>
-              </View>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+        >
+          {/* Backdrop: a tap puts the keyboard away but keeps the sheet, so a
+              stray tap can't throw away an edit. Screen readers close with the
+              X instead. (A TouchableWithoutFeedback round the whole sheet made
+              the form one element to VoiceOver, so its boxes couldn't be
+              reached.) */}
+          <Pressable style={styles.editBackdrop} onPress={Keyboard.dismiss} accessible={false} />
 
-              <Text style={styles.modalDescription}>Update your profile information</Text>
-
-              <View style={styles.form}>
-                <View style={styles.inputContainer}>
-                  <Text style={styles.inputLabel}>Full Name</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Your name"
-                    placeholderTextColor={colors.textSecondary}
-                    value={editName}
-                    onChangeText={setEditName}
-                    autoCapitalize="words"
-                  />
-                </View>
-
-                <View style={styles.inputContainer}>
-                  <Text style={styles.inputLabel}>Bio</Text>
-                  <TextInput
-                    style={[styles.input, styles.bioInput]}
-                    placeholder="Tell us about yourself..."
-                    placeholderTextColor={colors.textSecondary}
-                    value={editBio}
-                    onChangeText={setEditBio}
-                    multiline
-                    numberOfLines={3}
-                  />
-                </View>
-
-                <TouchableOpacity
-                  style={[styles.submitButton, loading && styles.submitButtonDisabled]}
-                  onPress={handleSaveProfile}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.background} />
-                  ) : (
-                    <Text style={styles.submitButtonText}>Save Changes</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.cancelButton}
-                  onPress={() => setEditProfileModalVisible(false)}
-                >
-                  <Text style={styles.cancelButtonText}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
+          <View style={styles.editSheet}>
+            <View style={styles.editHeader}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={() => setEditProfileModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={styles.editHeaderSide}
+              >
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+              <Text style={styles.editTitle} accessibilityRole="header">Edit Profile</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Save changes"
+                accessibilityState={{ disabled: loading, busy: loading }}
+                onPress={handleSaveProfile}
+                disabled={loading}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={[styles.editHeaderSide, styles.editHeaderSideEnd]}
+              >
+                {loading ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : (
+                  <Text style={styles.editSave}>Save</Text>
+                )}
+              </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
-        </TouchableWithoutFeedback>
+
+            <ScrollView
+              contentContainerStyle={[styles.editBody, { paddingBottom: 16 + insets.bottom }]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              <View style={styles.inputContainer}>
+                <Text style={styles.inputLabel}>Full Name</Text>
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel="Full name"
+                  placeholder="Your name"
+                  placeholderTextColor={colors.textSecondary}
+                  value={editName}
+                  onChangeText={setEditName}
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => bioInputRef.current?.focus()}
+                />
+              </View>
+
+              <View style={styles.inputContainer}>
+                <Text style={styles.inputLabel}>Bio</Text>
+                <TextInput
+                  ref={bioInputRef}
+                  style={[styles.input, styles.bioInput]}
+                  accessibilityLabel="Bio"
+                  accessibilityHint={`Up to ${BIO_MAX} characters`}
+                  placeholder="Tell us about yourself..."
+                  placeholderTextColor={colors.textSecondary}
+                  value={editBio}
+                  onChangeText={setEditBio}
+                  maxLength={BIO_MAX}
+                  multiline
+                />
+                <Text
+                  style={styles.bioCount}
+                  accessibilityLabel={`${editBio.length} of ${BIO_MAX} characters`}
+                >
+                  {editBio.length}/{BIO_MAX}
+                </Text>
+              </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Your followers and following, and the profiles opened from them. A
@@ -2468,24 +2500,61 @@ const getStyles = (colors: any) => StyleSheet.create({
     color: colors.background,
   },
   // Edit Profile Styles
-  bioInput: {
-    height: 100,
-    textAlignVertical: 'top',
-    paddingTop: 12,
+  editBackdrop: {
+    flex: 1,
   },
-  cancelButton: {
-    height: 48,
-    backgroundColor: 'transparent',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
+  editSheet: {
+    backgroundColor: colors.cardBackground,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '90%',
+  },
+  editHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  // Both sides the same width, so the title stays centred.
+  editHeaderSide: {
+    width: 64,
+    minHeight: 24,
     justifyContent: 'center',
   },
-  cancelButtonText: {
+  editHeaderSideEnd: {
+    alignItems: 'flex-end',
+  },
+  editTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: colors.text,
+  },
+  editSave: {
     fontSize: 16,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: colors.primary,
+  },
+  // paddingBottom is set inline: 16 plus the home-indicator inset.
+  editBody: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 16,
+  },
+  // About six lines: a full BIO_MAX bio fits on a narrow Android phone with
+  // room to spare, so the box never has to scroll while you type.
+  bioInput: {
+    height: 144,
+    textAlignVertical: 'top',
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  bioCount: {
+    alignSelf: 'flex-end',
+    fontSize: 12,
+    color: colors.textFaint,
   },
   // Badge styles
   badgesHeader: {
